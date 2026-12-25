@@ -18,7 +18,9 @@ import { XmppListener } from '../../src/realtime/xmpp/xmpp-listener.js';
 const OPEN = "<?xml version='1.0'?><stream:stream to='127.0.0.1' xmlns='jabber:client' "
   + "xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>";
 const STARTTLS = "<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>";
-const HEADER = /^<\?xml version='1\.0' encoding='UTF-8'\?><stream:stream xmlns:stream="http:\/\/etherx\.jabber\.org\/streams" xmlns="jabber:client" from="127\.0\.0\.1" id="([0-9a-f]{24})" xml:lang="en" version="1\.0">/;
+const HEADER = new RegExp("^<\\?xml version='1\\.0' encoding='UTF-8'\\?>"
+  + '<stream:stream xmlns:stream="http://etherx\\.jabber\\.org/streams" xmlns="jabber:client" '
+  + 'from="127\\.0\\.0\\.1" id="([0-9a-f]{24})" xml:lang="en" version="1\\.0">');
 const IQ_AUTH = '<auth xmlns="http://jabber.org/features/iq-auth"/>';
 const PROCEED = '<proceed xmlns="urn:ietf:params:xml:ns:xmpp-tls"/>';
 const streamError = (condition: string) =>

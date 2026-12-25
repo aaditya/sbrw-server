@@ -48,7 +48,9 @@ function setup() {
   const message = (from: Person, to: string, attrs: Record<string, string>, children: XmlElement[]) =>
     rooms.handleMessage(from, element('message', undefined, { to, ...attrs }, children), parseJid(to)!);
   const say = (from: Person, text: string) =>
-    message(from, 'channel.EN__1@conference.127.0.0.1', { type: 'groupchat' }, [element('body', undefined, {}, [text])]);
+    message(from, 'channel.EN__1@conference.127.0.0.1', { type: 'groupchat' }, [
+      element('body', undefined, {}, [text]),
+    ]);
   const iq = (from: Person, to: string, type: string, children: XmlElement[]) =>
     rooms.handleIq(from, element('iq', undefined, { type, id: 'o1', to }, children), parseJid(to)!);
   return { rooms, clock, add, presence, join, message, say, iq };
