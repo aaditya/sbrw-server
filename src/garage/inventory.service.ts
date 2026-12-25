@@ -176,6 +176,18 @@ export class InventoryService implements OnModuleInit, OnApplicationBootstrap {
     await this.take(item, quantity);
   }
 
+  /** Undoes takeItem. item is the row as it was before, which is made again if taking emptied it. */
+  async returnItem(item: InventoryItem, quantity: number): Promise<void> {
+    const { matchedCount } = await this.db.inventoryItems.updateOne(
+      { _id: item._id },
+      { $inc: { remainingUseCount: quantity } },
+    );
+    if (matchedCount === 0) {
+      await this.db.inventoryItems.create({ ...item, remainingUseCount: quantity });
+      await this.changeSlots({ _id: item.inventoryId } as Inventory, item.productType, 1);
+    }
+  }
+
   /** The sale of a stack: all of it (-1) pays its resale price, a part of it pays nothing, as in Java. */
   async removeItem(personaId: number, entitlementTag: string, quantity = -1): Promise<void> {
     const item = await this.db.inventoryItems

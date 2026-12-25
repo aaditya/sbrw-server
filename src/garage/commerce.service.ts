@@ -109,15 +109,20 @@ export class CommerceService {
     if (!paid) {
       return { Status: 'Fail_InsufficientFunds', UpdatedCar: entity2Trans(car) };
     }
+    const taken: Plan['taken'] = [];
     try {
       await this.saveCar(updated);
-      for (const { item, quantity } of plan.taken) {
-        await this.inventory.takeItem(item, quantity);
+      for (const stack of plan.taken) {
+        await this.inventory.takeItem(stack.item, stack.quantity);
+        taken.push(stack);
       }
     } catch (error) {
       await this.saveCar(car).catch(() => {});
       // What the balance really moved by: a gain may have stopped at the maximum.
-      await this.wallet.change(personaId, { cash: persona.cash - paid.cash, boost: persona.boost - paid.boost });
+      await this.wallet.refund(personaId, { cash: persona.cash - paid.cash, boost: persona.boost - paid.boost });
+      for (const { item, quantity } of taken) {
+        await this.inventory.returnItem(item, quantity);
+      }
       throw error;
     }
     await this.commitAchievements(paid, differences, catalog);

@@ -256,6 +256,41 @@ test('a failing car write leaves money and inventory as before', async (t) => {
   assert.deepEqual([await walletOf(persona), (await items(persona)).length], [[100_000, 100], 1]);
 });
 
+test('a second item that cannot be taken gives back the money and the first item', async (t) => {
+  const inventory = server.app.get(InventoryService, { strict: false });
+  const take = inventory.takeItem.bind(inventory);
+  let calls = 0;
+  t.mock.method(inventory, 'takeItem', async (...args: Parameters<typeof take>) => {
+    calls += 1;
+    if (calls % 2 === 0) {
+      throw new Error('database gone');
+    }
+    await take(...args);
+  });
+  // The second driver is above the cash maximum, which a gain would not restore.
+  for (const cash of [100_000, 1_000_000_000]) {
+    const persona = await driver(cash);
+    // The first stack is emptied, so its row and its slot come back; the paint is bought.
+    await give(persona, 'SRV-PERF-2EB805EA', 1);
+    await give(persona, 'boost', 2);
+    const stacks = await items(persona);
+    const slots = () => server.db.inventories.findOne({ personaId: persona._id }).lean();
+    const before = await slots();
+    const change: Change = {
+      edit: (car) => {
+        parts(PART)(car);
+        car.VisualParts!.VisualPartTrans = [{ PartHash: BOOST_PART, SlotHash: 1 }];
+        car.Paints!.CustomPaintTrans = [{ Group: PAINT, Hue: 1, Sat: 1, Slot: 0, Var: 1 }];
+      },
+    };
+    await assert.rejects(run(persona, change), /database gone/);
+    assert.deepEqual(await walletOf(persona), [cash, 100]);
+    assert.deepEqual(await items(persona), stacks);
+    assert.deepEqual(await slots(), before);
+    assert.deepEqual((await carOf(persona)).performanceParts, []);
+  }
+});
+
 test('the change counts once for the achievements', async (t) => {
   const achievements = server.app.get(AchievementService, { strict: false });
   const commits = t.mock.method(achievements, 'commitTransactionSafely', async () => {});
