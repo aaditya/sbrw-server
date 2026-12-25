@@ -28,3 +28,7 @@ S11 (C-P12): use up the power-up first, then send; at most 32 receivers, otherwi
 S12 (A-P8): the owner of the hardware row is `session.userId`, never the `UserID` in the body.
 S13 (C-P3): the petition's reporter is `session.activePersonaId`. (A-P1): an `ADMIN_TOKEN` shorter than 16 characters is refused at start. (A-P2): XML element names are looked up in a `Map`.
 S14 (D-P9): a racer's grid index comes from the ticket, never from the sync hello.
+
+# Later rulings
+L1 (C-P12): negative counts and values that are not finite in a pursuit or team escape packet are read as 0, so no division by zero or negative factor reaches the reward. Upper bounds stay as in Java and are named for the owner.
+L2 (C-P12): the race controller clears `session.eventSessionId` after a handled result with any finish reason.
