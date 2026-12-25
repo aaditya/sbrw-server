@@ -265,7 +265,7 @@ function planSession(
   for (const hash of hashes('removed')) {
     const product = catalog.products.get(hash);
     if (product) {
-      // Never more than its price, so that adding and removing cannot raise the balance (ruling S1).
+      // Never more than its price, so that adding and removing cannot raise the balance.
       count(product.currency, Math.min(toInt(product.resalePrice), toInt(product.price)));
     }
   }

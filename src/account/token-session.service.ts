@@ -9,8 +9,6 @@ import type { User } from '../database/schemas/user.js';
 import { ParameterService } from './parameter.service.js';
 import type { TokenSession } from './token-session.js';
 
-export type { TokenSession } from './token-session.js';
-
 /** Sessions live in memory, one per user. */
 @Injectable()
 export class TokenSessionService {

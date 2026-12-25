@@ -14,7 +14,7 @@ export interface Differences<T> {
 }
 
 /**
- * Compares as multisets: each element of first matches at most one of second (security ruling S1).
+ * Compares as multisets: each element of first matches at most one of second.
  * Java compares as sets, so a duplicated part would not be paid for.
  */
 export function getDifferences<T>(

@@ -5,6 +5,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PersonaService } from '../account/persona.service.js';
 import type { TokenSession } from '../account/token-session.js';
+import type { AchievementEventContext } from '../achievements/achievement-contexts.js';
 import type { AchievementTransaction } from '../achievements/achievement-transaction.js';
 import { AchievementService } from '../achievements/achievement.service.js';
 import { Clock } from '../common/clock.js';
@@ -192,17 +193,18 @@ export abstract class EventResultService<P extends ArbitrationPacket, N extends 
     const { event, session, lobby } = context;
     const eventSession = sessionView(session, lobby);
     const mode = eventModeFromId(event.eventModeId);
+    const eventContext: AchievementEventContext = {
+      eventMode: mode.name,
+      eventModeInt: mode.id,
+      arbitrationPacket: packet,
+      eventSessionEntity: eventSession,
+    };
     transaction.add('EVENT', {
       persona: await this.db.personas.findById(personaId).lean<Persona>().orFail(),
       event,
       eventData: row,
       eventSession,
-      eventContext: {
-        eventMode: mode.name,
-        eventModeInt: mode.id,
-        arbitrationPacket: packet,
-        eventSessionEntity: eventSession,
-      },
+      eventContext,
       car: await this.personas.getDefaultCarEntity(personaId),
     });
   }

@@ -43,7 +43,7 @@ function hasRoom(lobby: Lobby): boolean {
 @Injectable()
 export class LobbyStore {
   private readonly lobbies = new Map<number, Lobby>();
-  /** eventSessionId -> the drivers who may report on it (ruling S2). */
+  /** eventSessionId -> the drivers who may report on it. */
   private readonly eventSessions = new Map<number, { since: number; personaIds: Set<number> }>();
 
   constructor(private readonly clock: Clock) {}
