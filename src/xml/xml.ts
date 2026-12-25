@@ -47,7 +47,9 @@ function writeObject(tag: string, className: string, value: object): string {
   for (const field of classes[className]!.fields) {
     const given = (value as Record<string, unknown>)[field.name];
     if (field.list) {
-      content += writeList(field, (given ?? []) as unknown[]);
+      if (given !== null && given !== undefined) {
+        content += writeList(field, given as unknown[]);
+      }
       continue;
     }
     const present = given ?? (given === undefined ? field.default : undefined) ?? zero(field);
@@ -60,6 +62,10 @@ function writeObject(tag: string, className: string, value: object): string {
       content += writeValue(field.name, field.type, present);
     }
   }
+  return element(tag, attributes, content);
+}
+
+function element(tag: string, attributes: string, content: string): string {
   return content === '' ? `<${tag}${attributes}/>` : `<${tag}${attributes}>${content}</${tag}>`;
 }
 
@@ -68,7 +74,8 @@ function writeList(field: XmlField, values: unknown[]): string {
     .filter((value) => value !== null && value !== undefined)
     .map((value) => writeValue(field.item ?? field.name, field.type, value))
     .join('');
-  return field.item && items ? `<${field.name}>${items}</${field.name}>` : items;
+  // Like JAXB, a wrapper is written for an empty list too.
+  return field.item ? element(field.name, '', items) : items;
 }
 
 function writeValue(tag: string, type: string, value: unknown): string {
