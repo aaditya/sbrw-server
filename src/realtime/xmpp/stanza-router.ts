@@ -42,7 +42,7 @@ export class StanzaRouter implements StanzaHandler {
   private readonly failures = new WeakMap<ClientConnection, number>();
 
   constructor(
-    private readonly domain: string,
+    readonly domain: string,
     private readonly now: () => number,
   ) {
     this.rooms = new MucRooms(domain, now, (personaId, build) => {
