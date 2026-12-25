@@ -3,6 +3,7 @@
 // The INSERTs carry no column names, so those come from the schema.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { changeRewards, changeShop } from './seed-changes.mjs';
 
 /** Columns that keep their name. */
 const same = (names) => Object.fromEntries(names.split(' ').map((name) => [name, name]));
@@ -319,6 +320,7 @@ function convert(dataFile, schemaFile) {
   const rowsOf = readRows(tokenize(readFileSync(dataFile, 'utf8')));
   const folder = new URL('../seed/', import.meta.url);
   mkdirSync(folder, { recursive: true });
+  const seed = new Map();
 
   for (const [name, { table, columns, items, skip, extra = [] }] of Object.entries(TABLES)) {
     let rows = mapRows(table, columns, columnsOf, rowsOf).filter((row) => !skip?.has(row._id));
@@ -330,9 +332,14 @@ function convert(dataFile, schemaFile) {
         items: children.filter((child) => child.parent === row._id).map(({ parent, ...child }) => child),
       }));
     }
-    const lines = [...rows, ...extra].map((row) => JSON.stringify(row)).join(',\n');
+    seed.set(name, [...rows, ...extra]);
+  }
+  changeShop(seed.get('products'), seed.get('basketDefinitions'));
+  changeRewards(seed.get('rewardTables'));
+  for (const [name, rows] of seed) {
+    const lines = rows.map((row) => JSON.stringify(row)).join(',\n');
     writeFileSync(fileURLToPath(new URL(`${name}.json`, folder)), `[\n${lines}\n]\n`);
-    console.log(`${name}: ${rows.length + extra.length}`);
+    console.log(`${name}: ${rows.length}`);
   }
 }
 

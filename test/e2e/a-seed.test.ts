@@ -57,6 +57,6 @@ test('a start that was interrupted is completed, and ids go on after the highest
 
   const again = await start();
 
-  assert.equal(await again.products.countDocuments(), 3712);
-  assert.equal(await again.nextId('products'), 7377);
+  assert.equal(await again.products.countDocuments(), 4076);
+  assert.equal(await again.nextId('products'), 7741);
 });

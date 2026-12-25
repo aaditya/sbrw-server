@@ -10,14 +10,14 @@ const seed = new Map(SEED_FILES.map((name) => [name, readSeed(name)]));
 const rows = (name: (typeof SEED_FILES)[number]): any[] => seed.get(name)!;
 const byId = (name: (typeof SEED_FILES)[number], id: number | string): any => rows(name).find((row) => row._id === id);
 
-test('every file has the rows of the dump', () => {
+test('every file has the rows of the dump, and the shop its boost listings', () => {
   assert.deepEqual(Object.fromEntries(SEED_FILES.map((name) => [name, rows(name).length])), {
     achievements: 67,
     achievementRanks: 240,
     achievementRewards: 143,
     amplifiers: 5,
     badgeDefinitions: 98,
-    basketDefinitions: 382,
+    basketDefinitions: 382 + 364,
     carClasses: 169,
     cardPacks: 108,
     categories: 54,
@@ -26,7 +26,7 @@ test('every file has the rows of the dump', () => {
     eventRewards: 165,
     levelReps: 60,
     parameters: 62,
-    products: 3712,
+    products: 3712 + 364,
     rewardTables: 403,
     treasureHuntConfigs: 1,
     vinylProducts: 3395,
@@ -56,6 +56,34 @@ test('values arrive as the dump has them', () => {
   assert.equal(byId('parameters', 'PURSUIT_MAX_REWARD').value, '500000');
   for (const name of ['ADMIN_AUTH', 'ENABLE_REDIS', 'SERVER_ADDRESS', 'XMPP_IP', 'UDP_RACE_PORT', 'OPENFIRE_TOKEN']) {
     assert.equal(byId('parameters', name), undefined);
+  }
+});
+
+test('every cash car of the dealer is sold for boost as well, and only the cash one is found by its hash', () => {
+  const products = rows('products');
+  const dealer = products.filter((row) => row.categoryName === 'NFSW_NA_EP_PRESET_RIDES_ALL_Category' && row.enabled);
+  const cash = dealer.filter((row) => row.currency === 'CASH');
+  assert.equal(dealer.length, 2 * cash.length);
+  assert.equal(cash.find((row) => row.productId === 'SRV-CAR56').price, 7_000_000);
+  for (const car of cash) {
+    const boost = dealer.find((row) => row.productId === `${car.productId}-BOOST`);
+    assert.deepEqual([boost.currency, boost.price, boost.hash], ['_NS', Math.ceil(car.price / 100), car.hash]);
+    assert.ok(boost._id > car._id && !boost.isDropable, boost.productId);
+    assert.equal(byId('basketDefinitions', boost.productId).ownedCarTrans, byId('basketDefinitions', car.productId).ownedCarTrans);
+  }
+});
+
+test('a win gives performance parts of 5 stars in one of five cases, and every reward table still adds up', () => {
+  const table = (name: string) => rows('rewardTables').find((row) => row.name === name);
+  const weights = (name: string): number[] => table(name).items.map((item: any) => item.dropWeight);
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+  assert.deepEqual(weights('performance_distribution_rank1'), [0, 0.25, 0.3, 0.25, 0.2]);
+  assert.deepEqual(weights('event_race_rank1').slice(0, 3), [0.2, 0.1, 0.45]);
+  for (const rank of [1, 2, 3, 4]) {
+    for (const name of ['performance_distribution', 'event_race', 'event_race_long', 'event_drag', 'long_OQT', 'world_loop']) {
+      const full = /OQT|loop/.test(name) ? `${name}${rank}` : `${name}_rank${rank}`;
+      assert.ok(Math.abs(sum(weights(full)) - 1) < 1e-9, full);
+    }
   }
 });
 
