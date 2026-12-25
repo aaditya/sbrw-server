@@ -11,6 +11,8 @@ export class AppConfig {
   readonly xmppPort: number;
   readonly freeroamPort: number;
   readonly racePort: number;
+  /** HTTP connections one address may have open at once; 0 = no limit. */
+  readonly maxConnectionsPerIp: number;
   readonly adminToken: string | null;
   readonly smtpUrl: string | null;
   readonly mailFrom: string | null;
@@ -24,6 +26,7 @@ export class AppConfig {
     this.xmppPort = values.xmppPort;
     this.freeroamPort = values.freeroamPort;
     this.racePort = values.racePort;
+    this.maxConnectionsPerIp = values.maxConnectionsPerIp;
     this.adminToken = values.adminToken;
     this.smtpUrl = values.smtpUrl;
     this.mailFrom = values.mailFrom;
@@ -40,6 +43,17 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     }
     if (!/^\d+$/.test(value) || Number(value) > 65535) {
       throw new StartupError(`${name} must be a port number from 0 to 65535`);
+    }
+    return Number(value);
+  };
+
+  const count = (name: string, fallback: number): number => {
+    const value = text(name);
+    if (value === null) {
+      return fallback;
+    }
+    if (!/^\d+$/.test(value)) {
+      throw new StartupError(`${name} must be a whole number, 0 or more`);
     }
     return Number(value);
   };
@@ -65,6 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     xmppPort: port('XMPP_PORT', 5222),
     freeroamPort: port('FREEROAM_PORT', 9999),
     racePort: port('RACE_PORT', 9998),
+    maxConnectionsPerIp: count('MAX_CONNECTIONS_PER_IP', 50),
     adminToken,
     smtpUrl: text('SMTP_URL'),
     mailFrom: text('MAIL_FROM'),

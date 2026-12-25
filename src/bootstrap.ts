@@ -3,12 +3,15 @@ import type { Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
+import { TokenSessionService } from './account/token-session.service.js';
 import { AccountHooks } from './account/account-hooks.js';
 import { AppModule } from './app.module.js';
 import type { Clock } from './common/clock.js';
+import { limitConnectionsPerAddress } from './common/connection-limit.js';
 import { answerUnmatched, ErrorFilter } from './common/error.filter.js';
 import { requestMiddleware } from './common/request.middleware.js';
 import { ResponseInterceptor } from './common/response.interceptor.js';
+import { sessionOf } from './common/secured.js';
 import type { AppConfig } from './config/config.js';
 import { checkDatabase } from './database/check-database.js';
 
@@ -28,6 +31,9 @@ export async function createApp(
   });
   const http = app.getHttpServer();
   http.maxConnections = MAX_CONNECTIONS;
+  if (config.maxConnectionsPerIp > 0) {
+    limitConnectionsPerAddress(http, config.maxConnectionsPerIp);
+  }
   // Both: Node swaps them when the headers may take longer than the whole request.
   http.headersTimeout = REQUEST_TIMEOUT_MS;
   http.requestTimeout = REQUEST_TIMEOUT_MS;
@@ -36,7 +42,15 @@ export async function createApp(
   app.setGlobalPrefix('Engine.svc', { exclude: ['index.json', 'password', 'forgotPasswd'] });
   app.useGlobalFilters(new ErrorFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
-  app.use(...requestMiddleware);
+  const hasSession = (request: Request): boolean => {
+    try {
+      sessionOf(app.get(TokenSessionService), request);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  app.use(...requestMiddleware(hasSession));
   try {
     await app.init();
     if (options.areas !== false) {

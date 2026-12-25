@@ -14,6 +14,15 @@ type SecuredRequest = Request & { tokenSession?: TokenSession };
 
 const securedRequest = (context: ExecutionContext): SecuredRequest => context.switchToHttp().getRequest();
 
+/** The session of the request's userId and securityToken headers; 401 without one. */
+export function sessionOf(sessions: TokenSessionService, request: Request): TokenSession {
+  const { userid, securitytoken } = request.headers;
+  if (typeof userid !== 'string' || typeof securitytoken !== 'string' || !/^\d+$/.test(userid) || !securitytoken) {
+    throw new StatusReply(401);
+  }
+  return sessions.validateToken(Number(userid), securitytoken);
+}
+
 /** Refuses a stranger before the lock, so that nobody can queue on someone else's. */
 @Injectable()
 class SessionGuard implements CanActivate {
@@ -21,11 +30,7 @@ class SessionGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const request = securedRequest(context);
-    const { userid, securitytoken } = request.headers;
-    if (typeof userid !== 'string' || typeof securitytoken !== 'string' || !/^\d+$/.test(userid) || !securitytoken) {
-      throw new StatusReply(401);
-    }
-    request.tokenSession = this.sessions.validateToken(Number(userid), securitytoken);
+    request.tokenSession = sessionOf(this.sessions, request);
     return true;
   }
 }

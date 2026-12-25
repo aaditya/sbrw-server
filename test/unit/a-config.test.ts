@@ -49,3 +49,9 @@ test('a PUBLIC_HOST that is more than a host name or IPv4 address is refused at 
     assert.throws(() => load(host), { name: 'StartupError', message: /PUBLIC_HOST/ }, host);
   }
 });
+
+test('MAX_CONNECTIONS_PER_IP is 50 unless set, and a whole number', () => {
+  const load = (MAX_CONNECTIONS_PER_IP: string) => loadConfig({ MONGO_URI: URI, MAX_CONNECTIONS_PER_IP });
+  assert.deepEqual([load('').maxConnectionsPerIp, load('0').maxConnectionsPerIp], [50, 0]);
+  assert.throws(() => load('-1'), /MAX_CONNECTIONS_PER_IP/);
+});
