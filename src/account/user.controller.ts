@@ -47,9 +47,18 @@ export class UserController {
     if (maximum !== -1 && online >= maximum) {
       throw new EngineError(EngineErrorCode.MaximumUsersLoggedInHardCapReached, true);
     }
-    const securityToken = await this.sessions.createToken(session.user, remoteAddress(request));
+    const current = () => this.sessions.findByUserId(session.userId)?.securityToken;
+    const securityToken = await this.sessions.createToken(
+      session.user,
+      remoteAddress(request),
+      () => current() === session.securityToken,
+    );
     const info = await this.users.getUserInfo(session.user);
     for (const persona of info.personas!.ProfileData!) {
+      // A kick during the reads above has removed the chat accounts: they must not come back.
+      if (current() !== securityToken) {
+        throw new StatusReply(401);
+      }
       await this.users.createXmppUser(persona.PersonaId!, securityToken.slice(0, 16));
     }
     return { ...info, user: { ...info.user, securityToken } };

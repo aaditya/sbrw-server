@@ -40,6 +40,7 @@ export class LoginService {
 
   /** For a user whose password is proven. */
   async startSession(user: User, ip: string): Promise<LoginStatusVO> {
+    const unrevoked = this.sessions.watchRevocations(user._id);
     if (user.isLocked) {
       return refused({ Description: LOCKED });
     }
@@ -53,7 +54,7 @@ export class LoginService {
     }
     const lastLogin = this.clock.now();
     await this.db.users.updateOne({ _id: user._id }, { $set: { lastLogin } });
-    const token = await this.sessions.createToken({ ...user, lastLogin }, ip);
+    const token = await this.sessions.createToken({ ...user, lastLogin }, ip, unrevoked);
     return { UserId: user._id, LoginToken: token, Description: '' };
   }
 }
