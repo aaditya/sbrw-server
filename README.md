@@ -65,7 +65,7 @@ Only `MONGO_URI` is required. Variables that are already set in the environment 
 | `XMPP_PORT` | `5222` | chat |
 | `RACE_PORT` | `9998` | race relay (UDP) |
 | `FREEROAM_PORT` | `9999` | free roam (UDP) |
-| `MAX_CONNECTIONS_PER_IP` | `50` | HTTP connections one IP address may have open at once. `0` turns the limit off: needed behind a reverse proxy, where all players come from its address |
+| `MAX_CONNECTIONS_PER_IP` | `50` | HTTP connections one IP address (IPv6: one /64) may have open at once. `0` turns the limit off: needed behind a reverse proxy, where all players come from its address |
 | `ADMIN_TOKEN` | unset | password of the admin requests below, **at least 16 characters**. Unset: they are refused |
 | `SMTP_URL` | unset | mail server for password resets, for example `smtps://user:password@smtp.example.com:465` |
 | `MAIL_FROM` | parameter `EMAIL_FROM` | sender of those mails |

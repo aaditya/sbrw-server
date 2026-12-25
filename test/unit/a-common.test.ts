@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import type { Server } from 'node:net';
 import { test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { Clock } from '../../src/common/clock.js';
+import { limitConnectionsPerAddress } from '../../src/common/connection-limit.js';
 import { EngineError, EngineErrorCode } from '../../src/common/engine-error.js';
 import { doubleToString, floatToString, toInt, wrapInt } from '../../src/common/java-number.js';
 import { safeEqual } from '../../src/common/safe-equal.js';
@@ -135,4 +138,24 @@ test('the 21st waiting request of one user is refused', async () => {
   await running;
   assert.deepEqual(await Promise.all(waiting), Array(20).fill('ran'));
   assert.equal(await lock.run(1, async () => 'ran again'), 'ran again');
+});
+
+test('one IPv6 /64 shares one limit', () => {
+  const server = new EventEmitter();
+  limitConnectionsPerAddress(server as Server, 1);
+  const accepted = (remoteAddress: string): boolean => {
+    let open = true;
+    server.emit('connection', Object.assign(new EventEmitter(), { remoteAddress, destroy: () => (open = false) }));
+    return open;
+  };
+  assert.equal(accepted('2001:db8:1:2::1'), true);
+  assert.equal(accepted('2001:db8:1:2:ffff:ffff:ffff:ffff'), false);
+  assert.equal(accepted('2001:db8:1:3::1'), true);
+  // Zeros left out before the end of the first four groups.
+  assert.equal(accepted('2001:db8::1'), true);
+  assert.equal(accepted('2001:db8::5:0:0:0'), false);
+  // IPv4 over an IPv6 socket is that IPv4 address, not one /64 for all of them.
+  assert.equal(accepted('::ffff:192.0.2.1'), true);
+  assert.equal(accepted('192.0.2.1'), false);
+  assert.equal(accepted('::ffff:192.0.2.2'), true);
 });
