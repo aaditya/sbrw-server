@@ -73,7 +73,8 @@ test('the server packets', () => {
     syncReply({ ...header, packetCounter: 3 }, 2).toString('hex'),
     '00000302680013880003bfff01030040b7ff01010101',
   );
-  assert.equal(keepAliveReply({ ...header, packetCounter: 4 }, 3).toString('hex'), '00000402680013880004dfffff01010101');
+  const keepAlive = keepAliveReply({ ...header, packetCounter: 4 }, 3);
+  assert.equal(keepAlive.toString('hex'), '00000402680013880004dfffff01010101');
   assert.equal(
     playerPacket(1, 2, 2, hex('0203425241120498765432')).toString('hex'),
     '010100020002ffff0203425241120498765432ff01010101',
