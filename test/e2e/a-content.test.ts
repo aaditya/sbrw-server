@@ -142,6 +142,35 @@ test('resetPassword changes the password once and closes the session', async (t)
   assert.equal(await reset(key), 'ERROR: randomKey expired');
 });
 
+test('a login with the old password that a reset overtakes gets no session', async (t) => {
+  const sent = fakeMailer(t);
+  const { email, userId } = await register();
+  await forgot(email);
+  let release!: () => void;
+  let arrived!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  // The login holds the row with the old password while the reset runs.
+  const findOne = server.db.users.findOne.bind(server.db.users);
+  const mocked = t.mock.method(server.db.users, 'findOne', (...args: Parameters<typeof findOne>) => {
+    mocked.mock.restore();
+    return {
+      lean: async () => {
+        const user = await findOne(...args).lean();
+        arrived();
+        await gate;
+        return user;
+      },
+    };
+  });
+  const login = loginStatus(email, 'old password');
+  await reached;
+  assert.equal(await reset(keyOf(sent[0]!)), 'Password changed!');
+  release();
+  assert.equal(await login, 401);
+  assert.equal(server.app.get(TokenSessionService).findByUserId(userId), null);
+});
+
 test('a key is good for one hour', async (t) => {
   const sent = fakeMailer(t);
   const { email } = await register();

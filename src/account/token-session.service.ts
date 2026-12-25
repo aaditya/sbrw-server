@@ -14,8 +14,9 @@ import type { TokenSession } from './token-session.js';
 export class TokenSessionService {
   private readonly byToken = new Map<string, TokenSession>();
   private readonly tokenByUser = new Map<number, string>();
-  /** How often each user's session was taken away, by a logout, a kick or a password reset. */
+  /** When each user's session was last taken away, by a logout, a kick or a password reset. */
   private readonly revocations = new Map<number, number>();
+  private revocationCount = 0;
 
   constructor(
     private readonly db: Db,
@@ -73,14 +74,18 @@ export class TokenSessionService {
     return (token === undefined ? undefined : this.byToken.get(token)) ?? null;
   }
 
-  /** Answers whether no session of this user has been taken away since this call. */
-  watchRevocations(userId: number): () => boolean {
-    const before = this.revocations.get(userId);
-    return () => this.revocations.get(userId) === before;
+  /** For a watch that has to start before the user is known: take it first, then pass it to watchRevocations(). */
+  revocationMark(): number {
+    return this.revocationCount;
+  }
+
+  /** Answers whether no session of this user has been taken away since this call, or since the mark. */
+  watchRevocations(userId: number, since = this.revocationMark()): () => boolean {
+    return () => (this.revocations.get(userId) ?? 0) <= since;
   }
 
   deleteByUserId(userId: number): void {
-    this.revocations.set(userId, (this.revocations.get(userId) ?? 0) + 1);
+    this.revocations.set(userId, ++this.revocationCount);
     this.replace(userId);
   }
 
