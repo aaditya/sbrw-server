@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { AchievementService } from '../../src/achievements/achievement.service.js';
 import { ScriptingService } from '../../src/achievements/scripting.service.js';
 import { EngineError, EngineErrorCode } from '../../src/common/engine-error.js';
@@ -289,6 +289,77 @@ test('a second item that cannot be taken gives back the money and the first item
     assert.deepEqual(await slots(), before);
     assert.deepEqual((await carOf(persona)).performanceParts, []);
   }
+});
+
+test('a failure after a stack was counted down leaves the stack and its slot as before', async (t) => {
+  const persona = await driver();
+  await give(persona, 'SRV-PERF-2EB805EA', 1);
+  const stacks = await items(persona);
+  const slots = () => server.db.inventories.findOne({ personaId: persona._id }).lean();
+  const before = await slots();
+  const fails = () => {
+    throw new Error('database gone');
+  };
+  // Before the emptied row is removed, and between that and giving its slot back.
+  for (const [model, method] of [[server.db.inventoryItems, 'deleteOne'], [server.db.inventories, 'updateOne']]) {
+    const mock = t.mock.method(model as typeof server.db.inventories, method as 'updateOne', fails);
+    await assert.rejects(run(persona, { edit: parts(PART) }), /database gone/);
+    mock.mock.restore();
+    assert.deepEqual([await walletOf(persona), await items(persona)], [[100_000, 100], stacks], method as string);
+    assert.deepEqual(await slots(), before, method as string);
+  }
+});
+
+test('a step of the rollback that fails is logged and does not stop the others', async (t) => {
+  const persona = await driver();
+  await give(persona, 'SRV-PERF-2EB805EA', 2);
+  await give(persona, 'boost', 2);
+  await give(persona, 'paint', 1);
+  const [first, second] = await items(persona);
+  const inventory = server.app.get(InventoryService, { strict: false });
+  const take = inventory.takeItem.bind(inventory);
+  let calls = 0;
+  t.mock.method(inventory, 'takeItem', async (...args: Parameters<typeof take>) => {
+    calls += 1;
+    if (calls === 3) {
+      throw new Error('database gone');
+    }
+    await take(...args);
+  });
+  const giveBack = inventory.returnItem.bind(inventory);
+  t.mock.method(inventory, 'returnItem', async (...args: Parameters<typeof giveBack>) => {
+    if (args[0]._id === first!._id) {
+      throw new Error('no return');
+    }
+    await giveBack(...args);
+  });
+  const update = server.db.cars.updateOne.bind(server.db.cars);
+  let writes = 0;
+  t.mock.method(server.db.cars, 'updateOne', (...args: Parameters<typeof update>) => {
+    writes += 1;
+    if (writes === 2) {
+      throw new Error('no car');
+    }
+    return update(...args);
+  });
+  t.mock.method(server.app.get(WalletService, { strict: false }), 'refund', async () => {
+    throw new Error('no refund');
+  });
+  const logged = t.mock.method(Logger.prototype, 'error', () => {});
+  const change: Change = {
+    edit: (car) => {
+      parts(PART)(car);
+      car.VisualParts!.VisualPartTrans = [{ PartHash: BOOST_PART, SlotHash: 1 }];
+      car.Paints!.CustomPaintTrans = [{ Group: PAINT, Hue: 1, Sat: 1, Slot: 0, Var: 1 }];
+    },
+  };
+  await assert.rejects(run(persona, change), /database gone/);
+  assert.deepEqual((await items(persona)).map((item) => item.remainingUseCount), [1, 2, 1]);
+  assert.equal((await items(persona))[1]!._id, second!._id);
+  const lines = logged.mock.calls.map((call) => String(call.arguments[0]));
+  assert.equal(lines.length, 3);
+  assert.ok(lines.every((line) => line.includes(`driver ${persona._id}`)));
+  assert.ok(lines.some((line) => line.includes(`item ${first!._id}`)));
 });
 
 test('the change counts once for the achievements', async (t) => {

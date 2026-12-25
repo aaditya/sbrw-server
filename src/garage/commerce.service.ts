@@ -1,5 +1,5 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PersonaService } from '../account/persona.service.js';
 import { AchievementCustomizationContext } from '../achievements/achievement-contexts.js';
 import type { WrappedPart } from '../achievements/achievement-contexts.js';
@@ -65,6 +65,8 @@ interface Plan {
 
 @Injectable()
 export class CommerceService {
+  private readonly logger = new Logger('Commerce');
+
   constructor(
     private readonly db: Db,
     private readonly personas: PersonaService,
@@ -117,11 +119,15 @@ export class CommerceService {
         taken.push(stack);
       }
     } catch (error) {
-      await this.saveCar(car).catch(() => {});
+      // Every step is tried: one that fails must not cost the driver the rest.
+      await this.undo(`put back the car ${car._id} of driver ${personaId}`, () => this.saveCar(car));
       // What the balance really moved by: a gain may have stopped at the maximum.
-      await this.wallet.refund(personaId, { cash: persona.cash - paid.cash, boost: persona.boost - paid.boost });
+      const moved = { cash: persona.cash - paid.cash, boost: persona.boost - paid.boost };
+      await this.undo(`give back ${moved.cash} cash and ${moved.boost} boost to driver ${personaId}`, () =>
+        this.wallet.refund(personaId, moved));
       for (const { item, quantity } of taken) {
-        await this.inventory.returnItem(item, quantity);
+        await this.undo(`return ${quantity} of item ${item._id} to driver ${personaId}`, () =>
+          this.inventory.returnItem(item, quantity));
       }
       throw error;
     }
@@ -138,6 +144,15 @@ export class CommerceService {
         ],
       },
     };
+  }
+
+  /** A step of a rollback. The log names ids only. */
+  private async undo(what: string, step: () => Promise<unknown>): Promise<void> {
+    try {
+      await step();
+    } catch (error) {
+      this.logger.error(`Could not ${what}: ${error instanceof Error ? error.name : 'unknown error'}`);
+    }
   }
 
   private async load(differences: CarDifferences): Promise<Catalog> {

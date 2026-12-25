@@ -275,14 +275,35 @@ export class InventoryService implements OnModuleInit, OnApplicationBootstrap {
       )
       .lean<InventoryItem>();
     if (left && left.remainingUseCount <= 0) {
-      // The count is asked for again: an add to the stack can have come in between.
-      const empty = { _id: item._id, remainingUseCount: { $lte: 0 } };
-      const { deletedCount } = await this.db.inventoryItems.deleteOne(empty);
-      if (deletedCount > 0) {
-        await this.changeSlots({ _id: left.inventoryId } as Inventory, left.productType, -1);
+      try {
+        // The count is asked for again: an add to the stack can have come in between.
+        const empty = { _id: item._id, remainingUseCount: { $lte: 0 } };
+        const { deletedCount } = await this.db.inventoryItems.deleteOne(empty);
+        if (deletedCount > 0) {
+          await this.changeSlots({ _id: left.inventoryId } as Inventory, left.productType, -1);
+        }
+      } catch (error) {
+        await this.untake(left, quantity);
+        throw error;
       }
     }
     return left;
+  }
+
+  /** Undoes the count-down of a take that failed later on. left is the row after it; its slot is still taken. */
+  private async untake(left: InventoryItem, quantity: number): Promise<void> {
+    try {
+      const { matchedCount } = await this.db.inventoryItems.updateOne(
+        { _id: left._id },
+        { $inc: { remainingUseCount: quantity } },
+      );
+      if (matchedCount === 0) {
+        await this.db.inventoryItems.create({ ...left, remainingUseCount: left.remainingUseCount + quantity });
+      }
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'unknown error';
+      this.logger.error(`Could not return ${quantity} of item ${left._id} to driver ${left.personaId}: ${name}`);
+    }
   }
 
   /** One conditional update, so that two adds cannot share the last slot. */
