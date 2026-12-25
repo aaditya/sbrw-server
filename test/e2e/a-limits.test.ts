@@ -125,10 +125,11 @@ test('unfinished bodies of requests without a session hold under 64 MB', async (
 test('a request sent behind another on one connection gives its bytes back too', async (t) => {
   const { server, dial } = await start(t, { MAX_CONNECTIONS_PER_IP: '0' });
   const post = async () => (await server.request('POST', '/test/text', { body: 'a' })).status;
-  // Its answer is never sent: the connection closes after the first.
+  // Its answer is never sent: the connection closes after the first. The first has no body, so that bytes which are
+  // never given back fill all 64 MB and refuse even the smallest one.
   const behind = `${POST}Content-Length: ${MB}\r\n\r\n`;
   for (let i = 0; i < 70; i += 1) {
-    const pair = await dial(`${POST}Content-Length: 1\r\n\r\na${behind}`);
+    const pair = await dial(`${POST}Content-Length: 0\r\n\r\n${behind}`);
     await pair.closed();
   }
   await until(async () => (await connections(server)) === 0);
