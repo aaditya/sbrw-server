@@ -17,7 +17,7 @@ interface Talker {
   readonly sessionId: number;
   readonly personaId: number;
   readonly clientTime: number;
-  gridIndex: number;
+  readonly gridIndex: number;
   lastSeen: number;
   packetCounter: number;
   syncHello: SyncHello | null;
@@ -157,7 +157,6 @@ export class RaceRelay {
 
   private syncHello(session: Session, talker: Talker, packet: SyncHello): void {
     talker.syncHello = packet;
-    talker.gridIndex = packet.gridIndex;
     this.sendStart(talker);
     if ([...session.values()].every((each) => each.syncHello)) {
       for (const each of session.values()) {

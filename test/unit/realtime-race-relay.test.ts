@@ -169,3 +169,16 @@ test('a talker has at most 60 packets a second forwarded, also across a new hell
   clock.now += 1;
   assert.ok(forwarded(1) > 0);
 });
+
+test('the grid index comes from the ticket, not from the sync hello', () => {
+  const { exchange, hello } = setup();
+  exchange(hello(100), A);
+  exchange(hello(200), B);
+  // Both claim the other one's place: byte 20 is 24 for grid 1 and 04 for grid 0.
+  exchange(syncHello('24'), A);
+  exchange(syncHello('04'), B);
+  exchange(BEFORE_100, A);
+  exchange(BEFORE_200, B);
+  const [[, fromA]] = exchange(AFTER_100, A);
+  assert.equal(fromA.slice(0, 4), '0100');
+});
