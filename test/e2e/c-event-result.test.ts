@@ -258,3 +258,32 @@ test('a used power-up is recorded', async () => {
     [null, 5],
   ]);
 });
+
+test('a sprint of 5 km that took less than 45 s is refused and reported', async () => {
+  const drive = async (ms: number) => {
+    const a = await race.racer();
+    const { context } = await race.launch(await race.event(3), [a]);
+    const serverTimeStarted = race.clock.now().getTime() - ms;
+    await race.server.db.eventData.updateOne({ eventSessionId: context.session._id }, { $set: { serverTimeStarted } });
+    const result = await route.handle(context, a.login, packet(a, { EventDurationInMilliseconds: ms }));
+    const reports = await race.server.db.reports.find({ abuserPersonaId: a.persona._id }).lean();
+    return {
+      paid: (await stored(a)).cash > 100,
+      isLegit: (await dataOf(context.session._id, a)).isLegit,
+      rewarded: Boolean(result.Accolades!.FinalRewards),
+      reports: reports.map((report) => report.description?.replace(/; session \d+/, '')),
+    };
+  };
+  const eventId = (ms: string) => ms.replace(/on event \d+/, 'on event');
+  const tooShort = await drive(44_999);
+  assert.deepEqual(
+    { ...tooShort, reports: tooShort.reports.map((report) => eventId(report!)) },
+    {
+      paid: false,
+      isLegit: false,
+      rewarded: false,
+      reports: ['Abnormal event time: 44999 (below minimum of 45000 on event)'],
+    },
+  );
+  assert.deepEqual(await drive(45_000), { paid: true, isLegit: true, rewarded: true, reports: [] });
+});

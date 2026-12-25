@@ -104,6 +104,16 @@ curl -d adminAuth="$ADMIN_TOKEN" http://127.0.0.1:8680/Engine.svc/ReloadParamete
 names of the Java server. After a change, call `ReloadParameters` or restart. The addresses and ports always come from
 `.env`. `SERVER_INFO_NAME` is the name the launcher shows.
 
+**Cheat limits.** The game reports its own results, so the server limits what it pays by its own clock.
+
+- A race that would be paid must have taken at least 9 s per km of its track (400 km/h) and at least 10 s. An event
+  without a track length needs 45 s (sprint, circuit), 10 s (drag) or 30 s (team escape); a single player pursuit
+  needs 30 s. A shorter one pays nothing and is reported. To set the time of an event yourself, set `legitTime`
+  (milliseconds) on its document in the `events` collection; it then holds for every result of that event, finished
+  or not. `0` goes back to the computed time.
+- A pursuit or team escape pays at most `PURSUIT_MAX_REWARD_PER_MINUTE` (25000) cash, and as much rep, per minute, and
+  at most `PURSUIT_MAX_REWARD` (250000) of each. These are parameters; `0` turns one off. The lucky draw is not counted.
+
 **Invite only.** Add a parameter `TICKET_TOKEN` with any value. A registration then needs an invite ticket, which you
 make with `CreateTicket`.
 

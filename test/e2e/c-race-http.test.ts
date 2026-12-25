@@ -88,6 +88,8 @@ async function alone(who: Driver, eventId: number): Promise<number> {
   assert.equal(info.Challenge?.ChallengeId, 'a'.repeat(32));
   assert.equal(who.login.activeLobbyId, 0);
   await who.ok('PUT', `/event/launched?eventSessionId=${info.SessionId}`);
+  // A race that is paid has to have taken its minimum time.
+  await clock.advance(200_000);
   return info.SessionId;
 }
 
@@ -117,7 +119,7 @@ test('two drivers: queue, lobby, launch, result, and on to the same next lobby',
   await a.ok('PUT', `/event/launched?eventSessionId=${sessionId}`);
   await b.ok('PUT', `/event/launched?eventSessionId=${sessionId}`);
   assert.deepEqual(server.app.get(MatchmakingService, { strict: false }).getPlayersFromQueue(1), []);
-  await clock.advance(1_000);
+  await clock.advance(200_000);
 
   const arbitration = `/event/arbitration?eventSessionId=${sessionId}`;
   const results = [];

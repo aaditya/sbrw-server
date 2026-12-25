@@ -48,14 +48,16 @@ export abstract class RewardEventService<P extends ArbitrationPacket> {
   /** null: the result earns nothing. Sets eventData.isLegit. */
   async prepare(context: EventContext, personaId: number, packet: P, eventData: EventData): Promise<RewardPlan | null> {
     const mode = eventModeFromId(context.event.eventModeId);
-    eventData.isLegit = await this.legitRace.isLegit(personaId, mode, packet, context, eventData);
-    if (!eventData.isLegit || packet.FinishReason !== this.paidFinishReason) {
+    const paid = packet.FinishReason === this.paidFinishReason;
+    eventData.isLegit = await this.legitRace.isLegit(personaId, mode, packet, context, eventData, paid);
+    if (!eventData.isLegit || !paid) {
       return null;
     }
     const persona = await this.db.personas.findById(personaId).lean<Persona>().orFail();
     const user = await this.db.users.findById(persona.userId).lean<User>().orFail();
     const config = await this.configuration(context);
     const vo = this.rewards.getRewardVO(persona, user);
+    vo.limit = this.rewardLimit(eventData);
     this.rewards.setBaseReward(persona, context.event, config, packet.EventDurationInMilliseconds, vo);
     await this.addParts(persona, config, packet, vo);
     await this.rewards.assertPayable(persona, vo.rep, this.randomRanks ? null : packet.Rank);
@@ -69,6 +71,11 @@ export abstract class RewardEventService<P extends ArbitrationPacket> {
     }
     const persona = await this.rewards.applyRaceReward(plan.vo.rep, plan.vo.cash, plan.persona, true, transaction);
     return this.rewards.getAccolades(persona, plan.config, packet.Rank, plan.vo);
+  }
+
+  /** The most the result pays in cash, and in rep. null: no limit. */
+  protected rewardLimit(_eventData: EventData): number | null {
+    return null;
   }
 
   /** What the mode adds to the base reward, in the order of the Java class. */

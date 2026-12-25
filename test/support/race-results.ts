@@ -71,7 +71,8 @@ export async function startRaceServer() {
     for (const { login } of racers) {
       await get(EventService).createEventDataSession(login, session._id);
     }
-    await clock.advance(100_000);
+    // Longer than the minimum race time of any event the tests use.
+    await clock.advance(620_000);
     sent.length = 0;
     const context = (await get(EventService).findEventSessionById(session._id))!;
     return { context, lobby };

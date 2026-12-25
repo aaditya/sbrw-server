@@ -1,6 +1,7 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
 import { Injectable } from '@nestjs/common';
 import { toInt } from '../common/java-number.js';
+import type { EventData } from '../database/schemas/event-data.js';
 import type { EventReward } from '../database/schemas/event-reward.js';
 import type { Persona } from '../database/schemas/persona.js';
 import type { TeamEscapeArbitrationPacket } from '../xml/schema.generated.js';
@@ -11,6 +12,10 @@ import type { RewardVO } from './reward-vo.js';
 @Injectable()
 export class RewardTeamEscapeService extends RewardEventService<TeamEscapeArbitrationPacket> {
   protected override readonly randomRanks = 4;
+
+  protected override rewardLimit(eventData: EventData): number | null {
+    return this.rewards.pursuitRewardLimit(eventData.serverTimeInMilliseconds);
+  }
 
   protected async addParts(
     persona: Persona,
