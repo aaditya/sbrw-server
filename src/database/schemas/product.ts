@@ -52,7 +52,13 @@ export const productSchema = defineSchema<Product>(
     productId: requiredText,
     productType: requiredText,
     currency: requiredText,
-    icon: requiredText,
+    // Required, but 55 products of the seed have ''. Mongoose's own `required` refuses an empty string.
+    icon: {
+      type: String,
+      required: function (this: Product) {
+        return this.icon === null || this.icon === undefined;
+      },
+    },
     entitlementTag: requiredText,
     parentProductId: nullableNum,
     categoryId: nullableText,

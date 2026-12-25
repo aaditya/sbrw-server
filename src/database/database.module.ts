@@ -3,10 +3,11 @@ import type { DynamicModule } from '@nestjs/common';
 import mongoose from 'mongoose';
 import type { AppConfig } from '../config/config.js';
 import { Db } from './db.service.js';
+import { seedDatabase } from './seed.js';
 
 @Module({})
 export class DatabaseModule {
-  static register(config: AppConfig, options: { seed?: (db: Db) => Promise<void> } = {}): DynamicModule {
+  static register(config: AppConfig, { seed = true }: { seed?: boolean } = {}): DynamicModule {
     return {
       module: DatabaseModule,
       global: true,
@@ -17,7 +18,7 @@ export class DatabaseModule {
           useFactory: async (): Promise<Db> => {
             const connection = await mongoose.createConnection(config.mongoUri).asPromise();
             const db = new Db(connection);
-            await db.prepare(options.seed);
+            await db.prepare(seed ? seedDatabase : undefined);
             return db;
           },
         },
