@@ -15,6 +15,9 @@ import type { TreasureHunt } from '../database/schemas/treasure-hunt.js';
 import type { TreasureHuntConfig } from '../database/schemas/treasure-hunt-config.js';
 import type { User } from '../database/schemas/user.js';
 import { DropService } from '../garage/drop.service.js';
+import { InventoryService } from '../garage/inventory.service.js';
+import { ItemRewardCash, ItemRewardProduct, ItemRewardQuantityProduct } from '../garage/item-reward.js';
+import { ItemRewardService } from '../garage/item-reward.service.js';
 import { ProductService } from '../garage/product.service.js';
 import type { EnumRewardType } from '../xml/schema.generated.js';
 import type { XmlInput } from '../xml/xml.js';
@@ -28,7 +31,6 @@ import {
   setPursitParamReward,
   skillCash,
 } from './reward-math.js';
-import { RewardInventory, RewardTables } from './reward-sources.js';
 import { RewardVO } from './reward-vo.js';
 
 /** The Java names of the pursuit values, with their names in the XML. */
@@ -66,8 +68,8 @@ export class RewardService {
     private readonly personas: PersonaService,
     private readonly products: ProductService,
     private readonly drops: DropService,
-    private readonly inventory: RewardInventory,
-    private readonly tables: RewardTables,
+    private readonly inventory: InventoryService,
+    private readonly itemRewards: ItemRewardService,
   ) {}
 
   /** A driver at the cash or level maximum gains none of it. */
@@ -287,13 +289,14 @@ export class RewardService {
       return this.grantProduct(persona, await this.drops.getRandomProductItem(), -1);
     }
     const table = await this.db.rewardTables.findById(tableId, { name: 1 }).lean().orFail();
-    const reward = await this.tables.getGenerator().table().tableName(table.name).weighted(true).build();
-    if ('cash' in reward) {
-      return this.grantCash(persona, reward.cash as number);
+    // Only drawn here: grantRewards would ignore the inventory's limits, where a lucky draw sells instead.
+    const reward = await this.itemRewards.getGenerator().table().tableName(table.name).weighted(true).build();
+    if (reward instanceof ItemRewardCash) {
+      return this.grantCash(persona, reward.cash);
     }
-    if ('product' in reward) {
-      const quantity = 'useCount' in reward ? (reward.useCount as number) : -1;
-      return this.grantProduct(persona, reward.product as Product, quantity);
+    if (reward instanceof ItemRewardProduct) {
+      const quantity = reward instanceof ItemRewardQuantityProduct ? reward.useCount : -1;
+      return this.grantProduct(persona, reward.product, quantity);
     }
     return null;
   }
