@@ -166,7 +166,7 @@ test('no answer to a stranger, or to a client without a car', () => {
   assert.equal(exchange(packet(0, subpacket('00', CHANNEL) + subpacket('01', PLAYER_A)), A), undefined);
 });
 
-test('only players within 300 units are shown', () => {
+test('a client without a ticket is shown within 300 units only', () => {
   const { clock, exchange, join, prove } = setup();
   prove(A);
   join(B, playerNamed(2), CAR_FAR);
@@ -177,6 +177,20 @@ test('only players within 300 units are shown', () => {
   exchange(carOnly(CAR_FAR), address(3000));
   clock.now += 50;
   assert.deepEqual(filled(exchange(carOnly(CAR_A), A)!), []);
+});
+
+test('two logged-in players see each other at any distance', () => {
+  const { clock, exchange, prove } = setup();
+  prove(A);
+  prove(B);
+  exchange(carOnly(CAR_FAR), B);
+  exchange(carOnly(CAR_A), A);
+  clock.now += 200;
+  assert.deepEqual(filled(exchange(carOnly(CAR_A), A)!).map((slot) => slot.kind), ['full']);
+  // Still there, and followed, as it moves on.
+  clock.now += 200;
+  exchange(carOnly(carAt(60000)), B);
+  assert.deepEqual(filled(exchange(carOnly(CAR_A), A)!).map((slot) => slot.kind), ['position']);
 });
 
 test('the 14 nearest enter one per spawn tick', () => {

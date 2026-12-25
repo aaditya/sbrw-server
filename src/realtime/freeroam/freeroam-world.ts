@@ -10,6 +10,7 @@ import type { SendDatagram, UdpAddress } from '../udp/udp-endpoint.js';
 import { parseDataPacket, parseHandshake } from './client-packet.js';
 import type { DataPacket } from './client-packet.js';
 
+// Between two logged-in players there is no limit: the map and the teleport to a friend need the real position.
 export const VISIBILITY_RADIUS = 300;
 export const MAX_SLOTS = 14;
 export const SPAWN_DELAY_MS = 200;
@@ -295,7 +296,7 @@ export class FreeroamWorld {
         continue;
       }
       const distance = Math.hypot(client.car!.x - viewer.car!.x, client.car!.y - viewer.car!.y);
-      if (distance <= VISIBILITY_RADIUS) {
+      if ((viewer.proven && client.proven) || distance <= VISIBILITY_RADIUS) {
         const own = viewer.channel!.ownChannelFirst && client.channel!.name === viewer.channel!.name;
         near.push({ client, distance: Math.trunc(distance), own: Number(own) });
       }

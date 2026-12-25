@@ -314,7 +314,7 @@ A slot is one of: `ff ff` empty; `00 ff` nothing new; `00` + car subpacket + `ff
 2. Read the subpackets.
 3. If c does not yet have channel, player and car: no reply.
 4. Spawn ticks. Go adds one waiting player every 200 ms from a timer. Here: ticks due = floor((now - handshake time) / 200); for each tick not yet used (at most 14 matter) move the first waiting player into the first empty slot. Same result, no timer per client.
-5. Visible players: every other complete client within 300 units, sorted by whole-number distance (`Math.trunc`), stable; if c asked for its own channel first, those with the same channel name come before the others. Take 14.
+5. Visible players: every other complete client within 300 units (since 2026-12-26 at any distance if both are proven: the map and the teleport to a friend need the position), sorted by whole-number distance (`Math.trunc`), stable; if c asked for its own channel first, those with the same channel name come before the others. Take 14.
 6. Slots whose player is no longer visible become empty. The waiting list keeps only visible players, and visible players in neither place are appended.
 7. Write the slots. `fulls` starts at 0. For each slot: sent in full before and no newer car state -> `00 ff`; else `fulls >= 3` -> position; else never sent in full -> full; else acknowledged or missed < 5 -> position; else full again, missed = 0. A full increases `fulls` and remembers the sequence.
 
