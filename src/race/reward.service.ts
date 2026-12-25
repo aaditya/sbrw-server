@@ -31,6 +31,7 @@ import {
   setPursitParamReward,
   skillCash,
 } from './reward-math.js';
+import type { LevelProgress } from './reward-math.js';
 import { RewardVO } from './reward-vo.js';
 
 /** The Java names of the pursuit values, with their names in the XML. */
@@ -158,14 +159,8 @@ export class RewardService {
     transaction: AchievementTransaction | null,
   ): Promise<Persona> {
     const current = await this.db.personas.findById(persona._id).lean<Persona>().orFail();
-    const user = await this.db.users.findById(current.userId).lean<User>().orFail();
-    const maxLevel = this.parameters.getMaxLevel(user);
     // Worked out before anything is paid, because a missing level row stops the reward.
-    const gainsRep = this.parameters.getBoolParam('ENABLE_REPUTATION') && current.level < maxLevel;
-    const needed = await this.expToNext();
-    const progress = gainsRep
-      ? applyExp(current.level, current.repAtCurrentLevel, exp, maxLevel, needed)
-      : null;
+    const progress = await this.levelProgress(current, exp, await this.expToNext());
 
     if (this.parameters.getBoolParam('ENABLE_ECONOMY')) {
       await this.drivers.creditCash(current._id, cash);
@@ -199,6 +194,19 @@ export class RewardService {
       transaction.add('PROGRESSION', { persona: row, progression });
     }
     return row;
+  }
+
+  /**
+   * Throws where paying the rep and the lucky draw would because of data, so that a result can be refused before it is
+   * claimed. rank null: one that is drawn, so there is nothing to check.
+   */
+  async assertPayable(persona: Persona, exp: number, rank: number | null): Promise<void> {
+    const needed = await this.expToNext();
+    const progress = await this.levelProgress(persona, exp, needed);
+    needed(progress?.level ?? persona.level);
+    if (rank !== null && this.parameters.getBoolParam('ENABLE_DROP_ITEM')) {
+      this.assertRankHasTable(rank);
+    }
   }
 
   /** Throws for a rank that no event can have. */
@@ -239,6 +247,20 @@ export class RewardService {
         NumBoxAnimations: 180,
       },
     };
+  }
+
+  /** null: the driver gains no rep. */
+  private async levelProgress(
+    persona: Persona,
+    exp: number,
+    needed: (level: number) => number,
+  ): Promise<LevelProgress | null> {
+    const user = await this.db.users.findById(persona.userId).lean<User>().orFail();
+    const maxLevel = this.parameters.getMaxLevel(user);
+    if (!this.parameters.getBoolParam('ENABLE_REPUTATION') || persona.level >= maxLevel) {
+      return null;
+    }
+    return applyExp(persona.level, persona.repAtCurrentLevel, exp, maxLevel, needed);
   }
 
   /** How much rep every level needs; asking for a level without a row throws. */

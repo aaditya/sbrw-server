@@ -9,6 +9,11 @@ import { InventoryService } from '../../src/garage/inventory.service.js';
 import { ItemRewardService } from '../../src/garage/item-reward.service.js';
 import { PerformanceService } from '../../src/garage/performance.service.js';
 import { ProductService } from '../../src/garage/product.service.js';
+import { LegitRaceService } from '../../src/race/legit-race.service.js';
+import { RewardDragService } from '../../src/race/reward-drag.service.js';
+import { RewardPursuitService } from '../../src/race/reward-pursuit.service.js';
+import { RewardRouteService } from '../../src/race/reward-route.service.js';
+import { RewardTeamEscapeService } from '../../src/race/reward-team-escape.service.js';
 import { RewardService } from '../../src/race/reward.service.js';
 import { SocialService } from '../../src/social/social.service.js';
 
@@ -27,6 +32,11 @@ import { SocialService } from '../../src/social/social.service.js';
     ProductService,
     SocialService,
     RewardService,
+    LegitRaceService,
+    RewardRouteService,
+    RewardDragService,
+    RewardPursuitService,
+    RewardTeamEscapeService,
   ],
 })
 export class RaceTestModule {}
