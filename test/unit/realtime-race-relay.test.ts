@@ -1,0 +1,154 @@
+// Worked examples from the Soapbox Race World MP source code by Nilzao, 2018.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { RaceRelay, TALKER_TIMEOUT_MS } from '../../src/realtime/race/race-relay.js';
+import { RaceSessionRegistry } from '../../src/realtime/race/race-session-registry.js';
+import type { UdpAddress } from '../../src/realtime/udp/udp-endpoint.js';
+
+const hex = (text: string): Buffer => Buffer.from(text, 'hex');
+const fixedRandom = (size: number): Buffer => Buffer.from(Array.from({ length: size }, (_, i) => i));
+
+const A: UdpAddress = { address: '10.0.0.1', port: 1000 };
+const B: UdpAddress = { address: '10.0.0.1', port: 2000 };
+const B_MOVED: UdpAddress = { address: '10.0.0.1', port: 2001 };
+
+const syncHello = (slot: string): Buffer => hex(`0000020700000000000001ffff00060000000007${slot}ff00000000`);
+const SYNC = hex('0000030700000000000002ffff01020000ff00000000');
+const KEEP_ALIVE = hex('0000040700000000000003ffffff00000000');
+const BEFORE_100 = hex('010000010000ffffffff0203414c50120412345678ffaabbccdd00');
+const BEFORE_200 = hex('010100010000ffffffff0203425241120498765432ffaabbccdd00');
+const AFTER_100 = hex('01000002000000000000120411111111ffaabbccdd00');
+
+function setup(personas: readonly number[] = [100, 200]) {
+  const clock = { now: 1_700_000_000_000 };
+  const registry = new RaceSessionRegistry(() => clock.now, fixedRandom);
+  const tickets = registry.createSession(7, personas);
+  let sent: [number, string][] = [];
+  const relay = new RaceRelay({
+    now: () => clock.now,
+    send: (data, to) => sent.push([to.port, data.toString('hex')]),
+    registry,
+  });
+  // Everything sent in answer to one packet, as [port, bytes].
+  const exchange = (data: Buffer, from: UdpAddress): [number, string][] => {
+    sent = [];
+    relay.handle(data, from);
+    return sent;
+  };
+  const hello = (personaId: number): Buffer => {
+    const ticket = Buffer.from(tickets.get(personaId)!, 'base64').toString('hex');
+    return hex(`00000106${ticket}${'aa'.repeat(16)}00138800000000`);
+  };
+  const start = (): void => {
+    exchange(hello(100), A);
+    exchange(hello(200), B);
+    exchange(syncHello('04'), A);
+    exchange(syncHello('24'), B);
+  };
+  return { clock, registry, relay, exchange, hello, start };
+}
+
+const ports = (sent: [number, string][]): number[] => sent.map(([port]) => port).sort();
+
+test('the worked example, byte for byte', () => {
+  const { exchange, hello } = setup();
+  assert.deepEqual(exchange(hello(100), A), []);
+  assert.deepEqual(exchange(hello(200), B), [
+    [1000, '000001016800138801010101'],
+    [2000, '000001016800138801010101'],
+  ]);
+
+  const first = '000002026800138800027fff0006000000000703ff01010101';
+  const second = '000003026800138800027fff0006000000000703ff01010101';
+  assert.deepEqual(exchange(syncHello('04'), A), [[1000, first]]);
+  assert.deepEqual(exchange(syncHello('24'), B), [[2000, first], [1000, second], [2000, second]]);
+
+  assert.deepEqual(exchange(SYNC, A), [[1000, '00000402680013880003bfff01030040b7ff01010101']]);
+  assert.deepEqual(exchange(KEEP_ALIVE, A), [[1000, '00000502680013880004dfffff01010101']]);
+
+  assert.deepEqual(exchange(BEFORE_100, A), []);
+  assert.deepEqual(exchange(BEFORE_200, B), [
+    [2000, '01000001ffffffff0203414c50ff01010101'],
+    [1000, '01010001ffffffff0203425241ff01010101'],
+    [1000, '010100020002ffff0203425241120498765432ff01010101'],
+  ]);
+
+  // Not a "before" packet: only the other one gets it.
+  assert.deepEqual(exchange(AFTER_100, A), [[2000, '010000020002ffff120411111111ff01010101']]);
+  // Now both send positions only once they have sent a packet of their own.
+  assert.deepEqual(exchange(BEFORE_200, B), [
+    [2000, '010000030003ffff120412345678ff01010101'],
+    [1000, '010100030003ffff120498765432ff01010101'],
+    [1000, '010100040002ffff0203425241120498765432ff01010101'],
+  ]);
+});
+
+test('a hello that does not match a ticket gets nothing', () => {
+  const { exchange, hello } = setup();
+  const forged = hello(100);
+  forged[4 + 20]! ^= 1;
+  assert.deepEqual(exchange(forged, A), []);
+  const unknown = hello(100);
+  unknown[4 + 8]! ^= 1;
+  assert.deepEqual(exchange(unknown, A), []);
+  assert.deepEqual(exchange(syncHello('04'), A), []);
+});
+
+test('a hello from a new port takes the place of the old one', () => {
+  const { exchange, hello, start } = setup();
+  start();
+  assert.deepEqual(ports(exchange(hello(200), B_MOVED)), [1000, 2001]);
+  assert.deepEqual(exchange(SYNC, B), []);
+  assert.deepEqual(ports(exchange(SYNC, B_MOVED)), [2001]);
+  exchange(syncHello('24'), B_MOVED);
+  exchange(BEFORE_200, B_MOVED);
+  assert.deepEqual(ports(exchange(BEFORE_100, A)), [1000, 2001, 2001]);
+});
+
+test('a race waits for all its racers', () => {
+  const { exchange, hello } = setup([100, 200, 300]);
+  assert.deepEqual(exchange(hello(100), A), []);
+  assert.deepEqual(exchange(hello(200), B), []);
+  assert.equal(exchange(hello(300), B_MOVED).length, 3);
+});
+
+test('silent talkers are removed and active ones keep their session', () => {
+  const { clock, registry, relay, exchange, hello, start } = setup();
+  start();
+  for (let i = 0; i < 12; i++) {
+    clock.now += TALKER_TIMEOUT_MS / 2;
+    exchange(KEEP_ALIVE, A);
+    relay.sweep();
+    registry.sweep();
+  }
+  assert.equal(relay.sessionCount(), 1);
+  assert.deepEqual(ports(exchange(BEFORE_100, A)), []);
+  assert.deepEqual(exchange(KEEP_ALIVE, B), []);
+  // Six minutes after the tickets were made they still work.
+  assert.equal(exchange(hello(200), B).length, 2);
+
+  clock.now += TALKER_TIMEOUT_MS + 1;
+  relay.sweep();
+  assert.equal(relay.sessionCount(), 0);
+  assert.deepEqual(exchange(KEEP_ALIVE, A), []);
+});
+
+test('random bytes from a known address never throw', () => {
+  const { relay, start } = setup();
+  start();
+  let seed = 1;
+  const random = (limit: number): number => {
+    seed = (seed * 48271) % 0x7fffffff;
+    return seed % limit;
+  };
+  for (let round = 0; round < 200; round++) {
+    const data = Buffer.from(Array.from({ length: random(1025) }, () => random(256)));
+    // Half of them start like a player or a control packet.
+    if (round % 2 && data.length > 10) {
+      data[0] = random(2);
+      data[3] = 6 + random(2);
+      data.fill(0xff, 6, 10);
+    }
+    assert.doesNotThrow(() => relay.handle(data, A));
+  }
+});
