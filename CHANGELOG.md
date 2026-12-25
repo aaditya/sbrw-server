@@ -1,3 +1,9 @@
+# 25-12-2026
+
+* Version 2: rewritten in NestJS as a port of soapbox-race-core, with chat, free roam and races in the same process.
+
+* MongoDB is the only other service. The earlier Express server is in `legacy/`.
+
 # 23-05-2021
 
 * Separated personas from user model to separate model.

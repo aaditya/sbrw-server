@@ -223,7 +223,8 @@ test('too large a body is 413', async () => {
 async function run(env: Record<string, string>, whenListening?: 'stop') {
   const cwd = await mkdtemp(join(tmpdir(), 'sbrw-main-'));
   const main = fileURLToPath(new URL('../../src/main.js', import.meta.url));
-  const child = spawn(process.execPath, [main], { cwd, env: { PATH: process.env['PATH'], ...env } });
+  const freePorts = { XMPP_PORT: '0', FREEROAM_PORT: '0', RACE_PORT: '0' };
+  const child = spawn(process.execPath, [main], { cwd, env: { PATH: process.env['PATH'], ...freePorts, ...env } });
   let out = '';
   let err = '';
   let stopped = 0;

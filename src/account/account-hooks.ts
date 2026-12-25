@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { StartupError } from '../common/startup-error.js';
 import type { Persona } from '../database/schemas/persona.js';
 
 type Task<A extends unknown[]> = (...args: A) => Promise<void>;
@@ -70,6 +71,14 @@ export class AccountHooks {
 
   onlineUsers(): number {
     return this.onlineSource?.() ?? 0;
+  }
+
+  /** For the whole server: a hook without a listener is an area that was not wired in. */
+  assertComplete(): void {
+    const missing = this.missing();
+    if (missing.length > 0) {
+      throw new StartupError(`Nothing listens to the account hooks: ${missing.join(', ')}`);
+    }
   }
 
   /** The hooks nobody has registered for. */

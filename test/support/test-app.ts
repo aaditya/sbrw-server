@@ -29,15 +29,17 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-/** The whole server on a random database and any free port. */
+/**
+ * A server on a random database and any free port: account and the modules of extra, or everything with areas.
+ */
 export async function startTestApp(
-  options: { extra?: Type[]; seed?: boolean; clock?: Clock; env?: Record<string, string> } = {},
+  options: { extra?: Type[]; seed?: boolean; clock?: Clock; env?: Record<string, string>; areas?: boolean } = {},
 ): Promise<TestApp> {
   const uri = testMongoUri();
   const dataDir = await mkdtemp(join(tmpdir(), 'sbrw-test-'));
   const ports = { PORT: '0', XMPP_PORT: '0', FREEROAM_PORT: '0', RACE_PORT: '0' };
   const config = new AppConfig({ ...loadConfig({ MONGO_URI: uri, ...ports, ...options.env }), dataDir });
-  const app = await createApp(config, options);
+  const app = await createApp(config, { areas: false, ...options });
   await app.listen(0);
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/Engine.svc`;
   const db = app.get(Db);

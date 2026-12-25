@@ -3,6 +3,7 @@ import type { Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
+import { AccountHooks } from './account/account-hooks.js';
 import { AppModule } from './app.module.js';
 import type { Clock } from './common/clock.js';
 import { answerUnmatched, ErrorFilter } from './common/error.filter.js';
@@ -11,10 +12,10 @@ import { ResponseInterceptor } from './common/response.interceptor.js';
 import type { AppConfig } from './config/config.js';
 import { checkDatabase } from './database/check-database.js';
 
-/** The server, initialised but not yet listening. */
+/** The server, initialised but not yet listening. areas: see AppModule.register. */
 export async function createApp(
   config: AppConfig,
-  options: { extra?: Type[]; seed?: boolean; clock?: Clock } = {},
+  options: { extra?: Type[]; seed?: boolean; clock?: Clock; areas?: boolean } = {},
 ): Promise<NestExpressApplication> {
   // Before Nest: its database module would retry and print stack traces.
   await checkDatabase(config.mongoUri);
@@ -30,6 +31,9 @@ export async function createApp(
   app.use(...requestMiddleware);
   try {
     await app.init();
+    if (options.areas !== false) {
+      app.get(AccountHooks).assertComplete();
+    }
   } catch (error) {
     // Timers, sockets and the database connection that did open would keep the process alive.
     await app.close();
