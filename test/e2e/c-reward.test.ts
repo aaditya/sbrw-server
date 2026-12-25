@@ -9,10 +9,14 @@ import type { Persona } from '../../src/database/schemas/persona.js';
 import type { Product } from '../../src/database/schemas/product.js';
 import type { User } from '../../src/database/schemas/user.js';
 import { DropService } from '../../src/garage/drop.service.js';
+import { InventoryService } from '../../src/garage/inventory.service.js';
+import { ItemRewardCash, ItemRewardMulti, ItemRewardQuantityProduct } from '../../src/garage/item-reward.js';
+import type { ItemRewardBase } from '../../src/garage/item-reward.js';
+import type { ItemRewardService } from '../../src/garage/item-reward.service.js';
 import { ProductService } from '../../src/garage/product.service.js';
-import type { RewardInventory, RewardTables } from '../../src/race/reward-sources.js';
 import { RewardVO } from '../../src/race/reward-vo.js';
 import { RewardService } from '../../src/race/reward.service.js';
+import { RaceTestModule } from '../support/race-test-module.js';
 import { startTestApp } from '../support/test-app.js';
 import type { TestApp } from '../support/test-app.js';
 
@@ -21,13 +25,13 @@ let parameters: ParameterService;
 let rewards: RewardService;
 let added: unknown[][] = [];
 let holds = true;
-let rolled: object = {};
+let rolled: ItemRewardBase = new ItemRewardMulti([]);
 let rolledTable = '';
 let random: Product;
 let count = 0;
 
 before(async () => {
-  server = await startTestApp();
+  server = await startTestApp({ extra: [RaceTestModule] });
   parameters = server.app.get(ParameterService);
   const products = new ProductService(server.db);
   const drops = new DropService(products);
@@ -38,11 +42,11 @@ before(async () => {
     addInventoryItem: async (_: unknown, id: string, quantity: number) => void added.push(['add', id, quantity]),
     addStackedInventoryItem: async (_: unknown, id: string, quantity: number) =>
       void added.push(['stack', id, quantity]),
-  } as unknown as RewardInventory;
-  const tables: RewardTables = {
+  } as unknown as InventoryService;
+  const itemRewards = {
     getGenerator: () => ({
       table: () => ({
-        tableName: (name) => ({
+        tableName: (name: string) => ({
           weighted: () => ({
             build: async () => {
               rolledTable = name;
@@ -52,7 +56,7 @@ before(async () => {
         }),
       }),
     }),
-  };
+  } as unknown as ItemRewardService;
   rewards = new RewardService(
     server.db,
     parameters,
@@ -61,7 +65,7 @@ before(async () => {
     products,
     drops,
     inventory,
-    tables,
+    itemRewards,
   );
   random = await product({ productType: 'VISUALPART', useCount: 15, resalePrice: 70 });
 });
@@ -271,7 +275,7 @@ test('rewards from a table', async () => {
   const persona = await driver();
 
   const powerup = await product({ productType: 'POWERUP', useCount: 5 });
-  rolled = { product: powerup, useCount: 25 };
+  rolled = new ItemRewardQuantityProduct(powerup, 25);
   const [stack] = (await draw(persona, config)).Items!.LuckyDrawItem!;
   assert.equal(rolledTable, table.name);
   assert.equal(stack!.RemainingUseCount, 25);
@@ -283,7 +287,7 @@ test('rewards from a table', async () => {
   assert.deepEqual(added, [['add', random.productId, -1]]);
 
   await setParameter('ENABLE_ECONOMY', 'false');
-  rolled = { cash: 500 };
+  rolled = new ItemRewardCash(500);
   const [cash] = (await draw(persona, config)).Items!.LuckyDrawItem!;
   assert.deepEqual(cash, {
     Description: 'LB_CASH,500',
@@ -297,7 +301,7 @@ test('rewards from a table', async () => {
   });
   assert.equal((await stored(persona)).cash, 600);
 
-  rolled = { rewards: [] };
+  rolled = new ItemRewardMulti([]);
   assert.deepEqual(await draw(persona, config), {});
 
   await assert.rejects(draw(persona, config, 9), /rank 9/);
@@ -324,4 +328,25 @@ test('the treasure hunt draw', async () => {
   const given = await rewards.getTreasureHuntAccolades(persona, hunt, null, vo(12, 34), true);
   assert.equal(given.LuckyDrawInfo!.Items!.LuckyDrawItem!.length, 1);
   assert.deepEqual(added, [['add', random.productId, -1]]);
+});
+
+// The services the race module binds, not fakes.
+test('a drawn item is granted once, and sold instead when the inventory is full', async () => {
+  const real = server.app.get(RewardService, { strict: false });
+  const inventories = server.app.get(InventoryService, { strict: false });
+  const part = await product({ productType: 'VISUALPART', useCount: 1, resalePrice: 70 });
+  const table = await server.db.insert(server.db.rewardTables, {
+    name: `draw ${++count}`,
+    items: [{ id: 1, script: `generator.generateSingleItem('${part.entitlementTag}')`, dropWeight: 1 }],
+  });
+  const config = { rewardTableRank1Id: table._id } as never;
+  const persona = await driver();
+  const inventory = await inventories.getInventory(persona);
+  await server.db.inventories.updateOne({ _id: inventory._id }, { $set: { visualPartsCapacity: 1 } });
+  const granted = () => server.db.inventoryItems.countDocuments({ personaId: persona._id, productId: part.productId });
+
+  const first = (await real.getAccolades(persona, config, 1, vo(0, 0))).LuckyDrawInfo!.Items!.LuckyDrawItem![0]!;
+  assert.deepEqual([first.WasSold, await granted(), (await stored(persona)).cash], [false, 1, 100]);
+  const second = (await real.getAccolades(persona, config, 1, vo(0, 0))).LuckyDrawInfo!.Items!.LuckyDrawItem![0]!;
+  assert.deepEqual([second.WasSold, await granted(), (await stored(persona)).cash], [true, 1, 170]);
 });
