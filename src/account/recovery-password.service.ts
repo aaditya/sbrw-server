@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import { Db } from '../database/db.service.js';
 import type { User } from '../database/schemas/user.js';
+import { AccountHooks } from './account-hooks.js';
 import { escapeHtml } from './html.js';
 import { Mailer } from './mailer.js';
 import { ParameterService } from './parameter.service.js';
@@ -28,6 +29,7 @@ export class RecoveryPasswordService {
     private readonly passwords: PasswordService,
     private readonly sessions: TokenSessionService,
     private readonly mailer: Mailer,
+    private readonly hooks: AccountHooks,
   ) {}
 
   async forgotPassword(email: string): Promise<string> {
@@ -67,6 +69,10 @@ export class RecoveryPasswordService {
     }
     await this.db.users.updateOne({ _id: row.userId }, { $set: { password: hash } });
     this.sessions.deleteByUserId(row.userId);
+    const drivers = await this.db.personas.find({ userId: row.userId }, { _id: 1 }).lean();
+    for (const driver of drivers) {
+      await this.hooks.passwordReset(driver._id);
+    }
     return 'Password changed!';
   }
 

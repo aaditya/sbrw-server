@@ -23,6 +23,7 @@ export class AccountHooks {
   private readonly logout = new Hook<[number]>();
   private readonly deleted = new Hook<[number]>();
   private readonly password = new Hook<[number, string]>();
+  private readonly reset = new Hook<[number]>();
   private onlineSource: (() => number) | null = null;
 
   onPersonaCreated(task: Task<[Persona]>): void {
@@ -43,6 +44,11 @@ export class AccountHooks {
 
   onPersonaPassword(task: Task<[number, string]>): void {
     this.password.tasks.push(task);
+  }
+
+  /** The owner of the driver has set a new password: whoever had the old one must be gone. */
+  onPasswordReset(task: Task<[number]>): void {
+    this.reset.tasks.push(task);
   }
 
   countOnlineUsers(source: () => number): void {
@@ -69,6 +75,10 @@ export class AccountHooks {
     return this.password.run(personaId, password);
   }
 
+  passwordReset(personaId: number): Promise<void> {
+    return this.reset.run(personaId);
+  }
+
   onlineUsers(): number {
     return this.onlineSource?.() ?? 0;
   }
@@ -89,6 +99,7 @@ export class AccountHooks {
       onPersonaLogout: this.logout.tasks.length > 0,
       onPersonaDeleted: this.deleted.tasks.length > 0,
       onPersonaPassword: this.password.tasks.length > 0,
+      onPasswordReset: this.reset.tasks.length > 0,
       countOnlineUsers: this.onlineSource !== null,
     };
     return Object.entries(registered)
