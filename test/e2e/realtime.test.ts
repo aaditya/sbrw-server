@@ -16,6 +16,7 @@ import { RaceSessionRegistry } from '../../src/realtime/race/race-session-regist
 import { RealtimeServers } from '../../src/realtime/realtime-servers.service.js';
 import type { RealtimePorts } from '../../src/realtime/realtime-servers.service.js';
 import { RealtimeModule } from '../../src/realtime/realtime.module.js';
+import { FakeClock } from '../support/fake-clock.js';
 import { startTestApp } from '../support/test-app.js';
 import type { TestApp } from '../support/test-app.js';
 import { testMongoUri } from '../support/test-db.js';
@@ -24,6 +25,21 @@ import { XmppTestClient } from '../support/xmpp-client.js';
 const PASSWORD = '0123456789abcdef';
 const ROOM = 'channel.EN__1@conference.127.0.0.1';
 const bounded = () => ({ signal: AbortSignal.timeout(5000) });
+
+/** Knows which of its timers are still to run. */
+class ArmedClock extends FakeClock {
+  readonly armed = new Set<number>();
+
+  protected override arm(id: number, ms: number, fire: () => Promise<void>): void {
+    this.armed.add(id);
+    super.arm(id, ms, fire);
+  }
+
+  protected override disarm(id: number): void {
+    this.armed.delete(id);
+    super.disarm(id);
+  }
+}
 
 let server: TestApp;
 let ports: RealtimePorts;
@@ -127,10 +143,11 @@ test('a used XMPP port stops the start with a message that names it', async (t) 
   const { port } = taken.address() as AddressInfo;
   const uri = testMongoUri();
   const dataDir = await mkdtemp(join(tmpdir(), 'sbrw-test-'));
+  const open = (): number => mongoose.connections.filter(({ readyState }) => readyState !== 0).length;
+  const openBefore = open();
+  const clock = new ArmedClock();
   t.after(async () => {
     taken.close();
-    // The application that failed to start cannot be closed: its database connection is closed here.
-    await Promise.all(mongoose.connections.map((connection) => connection.close()));
     const connection = await mongoose.createConnection(uri).asPromise();
     await connection.dropDatabase();
     await connection.close();
@@ -138,6 +155,8 @@ test('a used XMPP port stops the start with a message that names it', async (t) 
   });
   const env = { MONGO_URI: uri, XMPP_PORT: String(port), FREEROAM_PORT: '0', RACE_PORT: '0' };
   const config = new AppConfig({ ...loadConfig(env), dataDir });
-  await assert.rejects(createApp(config, { extra: [RealtimeModule], seed: false }),
+  await assert.rejects(createApp(config, { extra: [RealtimeModule], seed: false, clock }),
     { name: 'StartupError', message: `XMPP port ${port} is already in use` });
+  assert.equal(clock.armed.size, 0, 'timers left running');
+  assert.equal(open(), openBefore, 'database connections left open');
 });
