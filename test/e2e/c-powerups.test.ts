@@ -53,6 +53,8 @@ before(async () => {
   achievements.commitTransactionSafely = async (_, transaction) => {
     committed.push([...transaction.entries.keys()]);
   };
+  // The session the drivers are in: a powerup is only recorded against one that exists.
+  await server.db.eventSessions.create({ _id: 77, eventId: 1 });
   user = await player();
 });
 after(() => server.close());

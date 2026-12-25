@@ -10,9 +10,10 @@ import { EngineError, EngineErrorCode } from '../../src/common/engine-error.js';
 import type { Persona } from '../../src/database/schemas/persona.js';
 import type { TreasureHunt } from '../../src/database/schemas/treasure-hunt.js';
 import { DropService } from '../../src/garage/drop.service.js';
+import type { InventoryService } from '../../src/garage/inventory.service.js';
+import type { ItemRewardService } from '../../src/garage/item-reward.service.js';
 import { ProductService } from '../../src/garage/product.service.js';
 import { EventsService } from '../../src/race/events.service.js';
-import type { RewardInventory, RewardTables } from '../../src/race/reward-sources.js';
 import { RewardService } from '../../src/race/reward.service.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { startTestApp } from '../support/test-app.js';
@@ -31,12 +32,12 @@ let names = 0;
 before(async () => {
   server = await startTestApp({ clock });
   const products = new ProductService(server.db);
-  const inventory = {} as RewardInventory;
-  const tables: RewardTables = {
+  const inventory = {} as InventoryService;
+  const itemRewards = {
     getGenerator: () => ({
       table: () => ({ tableName: () => ({ weighted: () => ({ build: async () => ({}) }) }) }),
     }),
-  };
+  } as unknown as ItemRewardService;
   rewards = new RewardService(
     server.db,
     server.app.get(ParameterService),
@@ -45,7 +46,7 @@ before(async () => {
     products,
     new DropService(products),
     inventory,
-    tables,
+    itemRewards,
   );
   const achievements = {
     createTransaction: (personaId: number) => new AchievementTransaction(personaId),
