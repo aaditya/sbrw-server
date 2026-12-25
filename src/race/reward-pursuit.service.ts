@@ -1,5 +1,6 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
 import { Injectable } from '@nestjs/common';
+import type { EventData } from '../database/schemas/event-data.js';
 import type { EventReward } from '../database/schemas/event-reward.js';
 import type { Persona } from '../database/schemas/persona.js';
 import type { PursuitArbitrationPacket } from '../xml/schema.generated.js';
@@ -16,6 +17,10 @@ export class RewardPursuitService extends RewardEventService<PursuitArbitrationP
   /** A pursuit is always rewarded as single player. */
   protected override configuration(context: EventContext): Promise<EventReward> {
     return super.configuration({ ...context, session: { ...context.session, lobbyId: null } });
+  }
+
+  protected override rewardLimit(eventData: EventData): number | null {
+    return this.rewards.pursuitRewardLimit(eventData.serverTimeInMilliseconds);
   }
 
   protected async addParts(

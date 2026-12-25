@@ -209,3 +209,66 @@ test('a rank without a reward table stops the reward before it is paid', async (
   await assert.rejects(route.prepare(await contextOf(3), persona._id, packet as never, eventData()), /rank 9/);
   assert.equal((await stored(persona)).cash, 100);
 });
+
+const forged = () =>
+  ({
+    ...base,
+    FinishReason: 518,
+    BustedCount: 0,
+    PerfectStart: 1,
+    Heat: 1e9,
+    CopsDeployed: 1_000_000_000,
+    CopsDisabled: 1_000_000_000,
+    CopsRammed: 1_000_000_000,
+    CostToState: 1_000_000_000,
+    Infractions: 1_000_000_000,
+    RoadBlocksDodged: 1_000_000_000,
+    SpikeStripsDodged: 1_000_000_000,
+    TopSpeed: 1e9,
+    EventDurationInMilliseconds: 60_000,
+  }) as never;
+
+/** The totals of the reward after this much server time, checked against its parts. */
+async function capped<P extends ArbitrationPacket>(service: RewardEventService<P>, eventId: number, ms: number) {
+  const { persona } = await insertRacer(server);
+  const packet = { ...(forged() as object), FinishReason: eventId === 385 ? 518 : 22 } as never;
+  const found = await contextOf(eventId);
+  // Without its length the team escape is long enough after 30 s, so that 60 s can be looked at.
+  const context = { ...found, event: { ...found.event, trackLength: 0 } };
+  const plan = await service.prepare(context, persona._id, packet, { serverTimeInMilliseconds: ms } as EventData);
+  const { vo } = plan!;
+  const sum = (name: 'RepPart' | 'TokenPart') => vo.parts.reduce((total, part) => total + part[name]!, 0);
+  assert.ok(vo.parts.every((part) => part.RepPart! >= 0 && part.TokenPart! >= 0));
+  assert.deepEqual([sum('RepPart'), sum('TokenPart')], [vo.rep, vo.cash]);
+  return [vo.rep, vo.cash];
+}
+
+async function setCaps(perMinute: string, max: string) {
+  await setParameters(server, { PURSUIT_MAX_REWARD_PER_MINUTE: perMinute, PURSUIT_MAX_REWARD: max });
+  await server.app.get(ParameterService).loadParameters();
+}
+
+test('a pursuit and a team escape pay at most so much per minute of server time, and at most so much', async () => {
+  await setParameters(server, { ENABLE_DROP_ITEM: 'false' });
+  // The defaults of the code, as on a database that was seeded without the parameters.
+  await server.db.parameters.deleteMany({ _id: /^PURSUIT_MAX_/ });
+  await server.app.get(ParameterService).loadParameters();
+  for (const [service, eventId] of [[pursuit, 385], [teamEscape, 357]] as const) {
+    assert.deepEqual(await capped<any>(service, eventId, 60_000), [25_000, 25_000]);
+    assert.deepEqual(await capped<any>(service, eventId, 150_001), [62_500, 62_500]);
+    assert.deepEqual(await capped<any>(service, eventId, 3_600_000), [250_000, 250_000]);
+  }
+});
+
+test('the caps are parameters, and 0 turns one off', async () => {
+  await setCaps('1000', '1500');
+  assert.deepEqual(await capped(pursuit, 385, 60_000), [1000, 1000]);
+  assert.deepEqual(await capped(pursuit, 385, 600_000), [1500, 1500]);
+  await setCaps('0', '1500');
+  assert.deepEqual(await capped(pursuit, 385, 60_000), [1500, 1500]);
+  await setCaps('1000', '0');
+  assert.deepEqual(await capped(pursuit, 385, 600_000), [10_000, 10_000]);
+  await setCaps('0', '0');
+  const [rep, cash] = await capped(pursuit, 385, 60_000);
+  assert.ok(rep! > 2_000_000_000 && cash! > 2_000_000_000);
+});

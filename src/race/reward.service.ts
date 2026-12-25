@@ -79,6 +79,23 @@ export class RewardService {
     );
   }
 
+  /**
+   * The most cash, and rep, that a pursuit or team escape of this server time pays: its counts are whatever the client
+   * says. null: both parameters are 0, which turns each cap off.
+   */
+  pursuitRewardLimit(serverTimeMs: number): number | null {
+    const perMinute = this.parameters.getIntParam('PURSUIT_MAX_REWARD_PER_MINUTE', 25_000);
+    const atMost = this.parameters.getIntParam('PURSUIT_MAX_REWARD', 250_000);
+    const limits: number[] = [];
+    if (perMinute > 0) {
+      limits.push(Math.floor((perMinute * Math.max(0, serverTimeMs)) / 60_000));
+    }
+    if (atMost > 0) {
+      limits.push(atMost);
+    }
+    return limits.length ? Math.min(...limits) : null;
+  }
+
   setBaseReward(
     persona: Persona,
     event: Pick<Event, 'rewardsTimeLimit'>,

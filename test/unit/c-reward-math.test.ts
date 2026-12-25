@@ -282,3 +282,19 @@ describe('card decks and event modes', () => {
     assert.equal(OPEN_CLASS_HASH, 607077938);
   });
 });
+
+test('a limit cuts every part to the room that is left, so the parts still add up', () => {
+  const vo = new RewardVO(true, true);
+  vo.limit = 100;
+  for (const [rep, cash] of [[60, 30], [60, 30], [60, 30], [-5, 2_147_483_647], [Infinity, NaN]] as const) {
+    vo.add(rep, cash, 'Pursuit', 'None');
+  }
+  assert.deepEqual(vo.parts.map((part) => [part.RepPart, part.TokenPart]), [
+    [60, 30],
+    [40, 30],
+    [0, 30],
+    [0, 10],
+    [0, 0],
+  ]);
+  assert.deepEqual([vo.rep, vo.cash], [100, 100]);
+});

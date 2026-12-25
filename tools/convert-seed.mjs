@@ -116,6 +116,11 @@ const TABLES = {
   parameters: {
     table: 'parameter',
     columns: { name: '_id', value: 'value' },
+    // Rows the Java server does not have.
+    extra: [
+      { _id: 'PURSUIT_MAX_REWARD_PER_MINUTE', value: '25000' },
+      { _id: 'PURSUIT_MAX_REWARD', value: '250000' },
+    ],
     // These come from .env, or have no meaning without Redis and Openfire.
     skip: new Set([
       'ADMIN_AUTH',
@@ -315,7 +320,7 @@ function convert(dataFile, schemaFile) {
   const folder = new URL('../seed/', import.meta.url);
   mkdirSync(folder, { recursive: true });
 
-  for (const [name, { table, columns, items, skip }] of Object.entries(TABLES)) {
+  for (const [name, { table, columns, items, skip, extra = [] }] of Object.entries(TABLES)) {
     let rows = mapRows(table, columns, columnsOf, rowsOf).filter((row) => !skip?.has(row._id));
     if (items) {
       const children = mapRows(items.table, { ...items.columns, [items.parent]: 'parent' }, columnsOf, rowsOf);
@@ -325,9 +330,9 @@ function convert(dataFile, schemaFile) {
         items: children.filter((child) => child.parent === row._id).map(({ parent, ...child }) => child),
       }));
     }
-    const lines = rows.map((row) => JSON.stringify(row)).join(',\n');
+    const lines = [...rows, ...extra].map((row) => JSON.stringify(row)).join(',\n');
     writeFileSync(fileURLToPath(new URL(`${name}.json`, folder)), `[\n${lines}\n]\n`);
-    console.log(`${name}: ${rows.length}`);
+    console.log(`${name}: ${rows.length + extra.length}`);
   }
 }
 

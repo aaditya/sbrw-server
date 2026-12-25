@@ -123,7 +123,7 @@ const NOT_AMOUNTS = new Set(['CarId', 'FinishReason', 'HacksDetected']);
 
 /**
  * Negative and non-finite counts and values are read as 0, so that none of them reaches a reward as a divisor of zero or
- * a negative factor. Java has no upper bounds either.
+ * a negative factor. There is no upper bound here, as in Java: what a result pays is limited by its server time.
  */
 function withoutForgedValues<P extends PursuitArbitrationPacket | TeamEscapeArbitrationPacket>(packet: P): P {
   for (const [name, value] of Object.entries(packet)) {
