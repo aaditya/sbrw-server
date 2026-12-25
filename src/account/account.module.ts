@@ -8,6 +8,7 @@ import { DriverPersonaService } from './driver-persona.service.js';
 import { HardwareInfoService } from './hardware-info.service.js';
 import { InviteTicketService } from './invite-ticket.service.js';
 import { LoginAnnouncementService } from './login-announcement.service.js';
+import { LoginLimitService } from './login-limit.service.js';
 import { LoginService } from './login.service.js';
 import { Mailer } from './mailer.js';
 import { ModdingService } from './modding.service.js';
@@ -37,6 +38,7 @@ const SERVICES = [
   HardwareInfoService,
   InviteTicketService,
   LoginAnnouncementService,
+  LoginLimitService,
   LoginService,
   Mailer,
   ModdingService,

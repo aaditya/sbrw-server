@@ -6,11 +6,14 @@ import type { User } from '../database/schemas/user.js';
 import type { LoginStatusVO } from '../xml/schema.generated.js';
 import { BanService } from './ban.service.js';
 import { HardwareInfoService } from './hardware-info.service.js';
+import { LoginLimitService } from './login-limit.service.js';
 import { PasswordService } from './password.js';
 import { TokenSessionService } from './token-session.service.js';
 
 const LOCKED = 'Account locked. Contact an administrator.';
 const BANNED_HARDWARE = 'Your computer is banned from this server.';
+/** The name of Java's error code -520. */
+const LIMIT_REACHED = 'LoginFailureLimitReached';
 const FULL_DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeStyle: 'full' });
 
 const refused = (more: Partial<LoginStatusVO>): LoginStatusVO => ({ UserId: 0, LoginToken: '', ...more });
@@ -25,6 +28,7 @@ export class LoginService {
     private readonly bans: BanService,
     private readonly hardware: HardwareInfoService,
     private readonly sessions: TokenSessionService,
+    private readonly limits: LoginLimitService,
   ) {}
 
   /** A refusal has UserId 0. */
@@ -33,8 +37,26 @@ export class LoginService {
       // Before the read: a password reset from here on makes what was read worthless.
       const since = this.sessions.revocationMark();
       const user = await this.db.users.findOne({ email: email.toLowerCase() }).lean<User>();
-      if ((await this.passwords.verify(password, user?.password ?? null)) && user) {
-        return this.startSession(user, ip, since);
+      // No await between the check of the limit and the count of this try, which reserve() does in one.
+      const attempt = this.limits.reserve(email, ip, user?.ipAddress ?? null);
+      if (!attempt) {
+        return refused({ Description: LIMIT_REACHED });
+      }
+      let right: boolean;
+      try {
+        right = await this.passwords.verify(password, user?.password ?? null);
+      } catch (error) {
+        attempt.giveBack();
+        throw error;
+      }
+      if (right && user) {
+        // Also for a locked or banned user: the password was no guess.
+        attempt.succeed();
+        const status = await this.startSession(user, ip, since);
+        if (status.UserId) {
+          this.limits.remember(email, ip);
+        }
+        return status;
       }
     }
     return refused({ Description: 'LOGIN ERROR' });

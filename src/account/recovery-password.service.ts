@@ -6,6 +6,7 @@ import { Db } from '../database/db.service.js';
 import type { User } from '../database/schemas/user.js';
 import { AccountHooks } from './account-hooks.js';
 import { escapeHtml } from './html.js';
+import { LoginLimitService } from './login-limit.service.js';
 import { Mailer } from './mailer.js';
 import { ParameterService } from './parameter.service.js';
 import { PasswordService } from './password.js';
@@ -30,6 +31,7 @@ export class RecoveryPasswordService {
     private readonly sessions: TokenSessionService,
     private readonly mailer: Mailer,
     private readonly hooks: AccountHooks,
+    private readonly limits: LoginLimitService,
   ) {}
 
   async forgotPassword(email: string): Promise<string> {
@@ -67,7 +69,12 @@ export class RecoveryPasswordService {
     if (claim.modifiedCount === 0) {
       return EXPIRED;
     }
-    await this.db.users.updateOne({ _id: row.userId }, { $set: { password: hash } });
+    const user = await this.db.users
+      .findOneAndUpdate({ _id: row.userId }, { $set: { password: hash } }, { projection: { email: 1, ipAddress: 1 } })
+      .lean<User>();
+    if (user) {
+      this.limits.clear(user.email, user.ipAddress);
+    }
     this.sessions.deleteByUserId(row.userId);
     const drivers = await this.db.personas.find({ userId: row.userId }, { _id: 1 }).lean();
     for (const driver of drivers) {

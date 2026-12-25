@@ -48,7 +48,9 @@ Know before you open it to strangers:
 
 - The HTTP API is **not encrypted**, as with other servers of this game. Tell players to use a password they use
   nowhere else.
-- There is **no limit on login attempts**.
+- Failed logins are limited to 5 an hour per account, and 20 an hour per address. An address that registered the
+  account or has logged in to it has its own 5, so strangers cannot lock a player out. A password reset clears the
+  account's count. The counts are kept in memory, so a restart forgets them.
 - Run **one** process per database. Sessions, lobbies and chat live in memory, so a restart logs everyone out.
 
 The chat server makes its own certificate in `data/` at the first start. Delete `data/` to make a new one.
@@ -65,7 +67,7 @@ Only `MONGO_URI` is required. Variables that are already set in the environment 
 | `XMPP_PORT` | `5222` | chat |
 | `RACE_PORT` | `9998` | race relay (UDP) |
 | `FREEROAM_PORT` | `9999` | free roam (UDP) |
-| `MAX_CONNECTIONS_PER_IP` | `50` | HTTP connections one IP address (IPv6: one /64) may have open at once. `0` turns the limit off: needed behind a reverse proxy, where all players come from its address |
+| `MAX_CONNECTIONS_PER_IP` | `50` | HTTP connections one IP address (IPv6: one /64) may have open at once. `0` turns it off, and the limit of failed logins per address: needed behind a reverse proxy, where all players come from its address. There the own 5 tries per account do not protect a player either |
 | `ADMIN_TOKEN` | unset | password of the admin requests below, **at least 16 characters**. Unset: they are refused |
 | `SMTP_URL` | unset | mail server for password resets, for example `smtps://user:password@smtp.example.com:465` |
 | `MAIL_FROM` | parameter `EMAIL_FROM` | sender of those mails |

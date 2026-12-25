@@ -1,7 +1,7 @@
 import type { Server } from 'node:net';
 
 /** One host can use every address of its IPv6 /64, so that counts as one. Expects an address as Node writes it. */
-function limitKey(remoteAddress: string): string {
+export function limitKey(remoteAddress: string): string {
   const [ip = ''] = remoteAddress.split('%');
   if (!ip.includes(':')) {
     return ip;
