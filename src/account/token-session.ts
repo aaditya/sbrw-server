@@ -14,5 +14,7 @@ export interface TokenSession {
   activeLobbyId: number | null;
   eventSessionId: number | null;
   relayCryptoTicket: string | null;
+  /** What the game shows the freeroam server, base64. */
+  readonly freeroamTicket: string;
   readonly allowedPersonaIds: Set<number>;
 }

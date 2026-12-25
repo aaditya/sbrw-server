@@ -11,6 +11,7 @@ import type { TestContext } from 'node:test';
 import mongoose from 'mongoose';
 import { AccountHooks } from '../../src/account/account-hooks.js';
 import { RecoveryPasswordService } from '../../src/account/recovery-password.service.js';
+import { TokenSessionService } from '../../src/account/token-session.service.js';
 import { createApp } from '../../src/bootstrap.js';
 import { Clock } from '../../src/common/clock.js';
 import { AppConfig, loadConfig } from '../../src/config/config.js';
@@ -128,6 +129,17 @@ test('freeroam answers a handshake on its UDP port', async (t) => {
   const handshake = Buffer.alloc(58);
   handshake[2] = 0x06;
   assert.equal((await client.exchange(handshake)).length, 11);
+});
+
+test('a freeroam ticket is good for as long as its login', async () => {
+  const { userId } = await server.signUp();
+  const sessions = server.app.get(TokenSessionService);
+  const ticket = sessions.findByUserId(userId)!.freeroamTicket;
+  assert.equal(sessions.isFreeroamTicket(ticket), true);
+  const other = await server.signUp();
+  assert.notEqual(sessions.findByUserId(other.userId)!.freeroamTicket, ticket);
+  sessions.deleteByUserId(userId);
+  assert.equal(sessions.isFreeroamTicket(ticket), false);
 });
 
 test('two racers with tickets of the registry both get a hello reply', async (t) => {

@@ -21,6 +21,11 @@ const CAR_FAR = '123408061a80323a9800';
 const HANDSHAKE = hex(`000006${zeros(49)}271000000000`);
 const HANDSHAKE_REPLY = '0000016800bf1049260301';
 
+// The only tickets the world of these tests knows start with this.
+const KNOWN = '0a0b0c0dff';
+const withTicket = (id: number): Buffer =>
+  hex(`000006${KNOWN}${word(id)}${zeros(25)}${zeros(17)}271000000000`);
+
 const packet = (echo: number, subpackets: string): Buffer =>
   hex(`0001${zeros(6)}${word(echo)}${zeros(6)}${subpackets}ff00000000`);
 const subpacket = (type: string, body: string): string =>
@@ -76,13 +81,13 @@ function slots(reply: Buffer): Slot[] {
 
 const filled = (reply: Buffer): Slot[] => slots(reply).filter((slot) => slot.kind !== 'empty');
 
-function setup(options: { gap?: number; maxClients?: number; maxUnproven?: number } = {}) {
+function setup(options: { maxClients?: number; maxUnproven?: number } = {}) {
   const clock = { now: T };
   const sent: { data: Buffer; to: UdpAddress }[] = [];
   const world = new FreeroamWorld({
     now: () => clock.now,
     send: (data, to) => sent.push({ data, to }),
-    sequenceGap: () => options.gap ?? 1,
+    isTicket: (ticket) => Buffer.from(ticket, 'base64').toString('hex').startsWith(KNOWN),
     maxClients: options.maxClients,
     maxUnproven: options.maxUnproven,
   });
@@ -98,9 +103,9 @@ function setup(options: { gap?: number; maxClients?: number; maxUnproven?: numbe
     exchange(HANDSHAKE, from);
     exchange(complete(player, car, 0, channel), from);
   };
-  // A viewer that has echoed enough sequences to be proven. Returns its last reply sequence.
+  // A viewer with a ticket of its own. Returns its last reply sequence.
   const prove = (from: UdpAddress, channel = CHANNEL): number => {
-    exchange(HANDSHAKE, from);
+    exchange(withTicket(from.port), from);
     let sequence = 0;
     for (let i = 0; i < 10; i++) {
       clock.now += 50;
@@ -109,7 +114,17 @@ function setup(options: { gap?: number; maxClients?: number; maxUnproven?: numbe
     clock.now += 50;
     return sequence;
   };
-  return { clock, world, sent, exchange, join, prove };
+  // Short packets use up the bytes of an unproven client, which is then not answered.
+  const isProven = (from: UdpAddress): boolean => {
+    exchange(complete(PLAYER_A, CAR_A), from);
+    let answered = 0;
+    for (let i = 0; i < 10; i++) {
+      clock.now += 50;
+      answered += exchange(packet(0, ''), from) ? 1 : 0;
+    }
+    return answered === 10;
+  };
+  return { clock, world, sent, exchange, join, prove, isProven };
 }
 
 test('the worked example, byte for byte', () => {
@@ -254,48 +269,40 @@ test('an unproven sender never gets more bytes than it sent', () => {
   }
 });
 
-test('echoing 8 different sent sequences proves a client', () => {
-  const { clock, exchange } = setup({ gap: 3 });
-  let from = 0;
-  // Sends one packet and returns the sequence of the reply.
-  const send = (echo: number): number => {
-    clock.now += 50;
-    return exchange(complete(PLAYER_A, CAR_A, echo), address(from))!.readUInt16BE(0);
-  };
-  const restart = (): void => {
-    from += 1;
-    exchange(HANDSHAKE, address(from));
-  };
+test('a ticket proves a client, and nothing it sends later does', () => {
+  const { clock, exchange, isProven } = setup();
+  exchange(withTicket(1), A);
+  assert.equal(isProven(A), true);
 
-  restart();
-  let sequence = send(0);
-  for (let i = 1; i <= 7; i++) {
-    sequence = send(sequence);
-    assert.equal(sequence, 3 * (i + 1));
-  }
-  assert.equal(send(sequence), sequence + 1);
-  assert.equal(send(0), sequence + 2);
-
-  restart();
-  sequence = send(0);
-  for (let i = 1; i <= 7; i++) {
-    sequence = send(sequence);
-  }
-  sequence = send(999);
-  for (let i = 1; i <= 7; i++) {
-    const following = send(sequence);
-    assert.equal(following, sequence + 3);
-    sequence = following;
-  }
-  assert.equal(send(sequence), sequence + 1);
-
-  restart();
-  sequence = send(0);
+  exchange(HANDSHAKE, B);
+  let sequence = 0;
   for (let i = 0; i < 20; i++) {
-    const following = send(3);
-    assert.equal(following, sequence + 3);
-    sequence = following;
+    clock.now += 50;
+    sequence = exchange(complete(PLAYER_B, CAR_B, sequence), B)!.readUInt16BE(0);
+    assert.equal(sequence, i + 1);
   }
+  for (let i = 0; i < 60; i++) {
+    clock.now += 50;
+    exchange(packet(sequence, ''), B);
+  }
+  assert.equal(isProven(B), false);
+});
+
+test('a ticket holds one client: a new address takes the place of the old one', () => {
+  const { world, exchange, isProven } = setup();
+  exchange(withTicket(1), A);
+  exchange(withTicket(1), B);
+  assert.equal(world.clientCount(), 1);
+  assert.equal(exchange(complete(PLAYER_A, CAR_A), A), undefined);
+  assert.equal(isProven(B), true);
+});
+
+test('clients with a ticket do not count for the 64 of their address', () => {
+  const { exchange } = setup();
+  for (let port = 1; port <= 64; port++) {
+    assert.ok(exchange(HANDSHAKE, address(port)));
+  }
+  assert.ok(exchange(withTicket(1), address(65)));
 });
 
 test('one address holds at most 64 unproven clients', () => {
@@ -326,16 +333,13 @@ test('a full pool of unproven clients loses its oldest, never a proven one', () 
 });
 
 test('no more clients are proven than the limit', () => {
-  const { clock, exchange, prove } = setup({ gap: 3, maxClients: 1 });
-  prove(A);
-  exchange(HANDSHAKE, B);
-  let sequence = 0;
-  for (let i = 0; i < 12; i++) {
-    clock.now += 50;
-    const next = exchange(complete(PLAYER_B, CAR_B, sequence), B)!.readUInt16BE(0);
-    assert.equal(next, sequence + 3);
-    sequence = next;
-  }
+  const { exchange, isProven } = setup({ maxClients: 1 });
+  exchange(withTicket(1), A);
+  exchange(withTicket(2), B);
+  assert.equal(isProven(B), false);
+  // The one that is proven can shake hands again.
+  exchange(withTicket(1), A);
+  assert.equal(isProven(A), true);
 });
 
 test('a client gets at most one reply in 50 ms', () => {

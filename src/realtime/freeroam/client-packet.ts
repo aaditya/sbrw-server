@@ -6,6 +6,8 @@
 
 const HANDSHAKE_BYTES = 58;
 const HANDSHAKE_TYPE = 0x06;
+const TICKET_OFFSET = 3;
+const TICKET_BYTES = 32;
 const DATA_HEADER_BYTES = 16;
 const DATA_TRAILER_BYTES = 5;
 const CHANNEL_SUBPACKET = 0x00;
@@ -19,11 +21,12 @@ export interface DataPacket {
   car?: { raw: Buffer; x: number; y: number };
 }
 
-export function parseHandshake(data: Buffer): { clientTick: number } | null {
+export function parseHandshake(data: Buffer): { ticket: Buffer; clientTick: number } | null {
   if (data.length !== HANDSHAKE_BYTES || data[2] !== HANDSHAKE_TYPE) {
     return null;
   }
-  return { clientTick: data.readUInt16BE(52) };
+  const ticket = Buffer.from(data.subarray(TICKET_OFFSET, TICKET_OFFSET + TICKET_BYTES));
+  return { ticket, clientTick: data.readUInt16BE(52) };
 }
 
 export function parseDataPacket(data: Buffer): DataPacket | null {

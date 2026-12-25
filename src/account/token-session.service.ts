@@ -1,5 +1,5 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import { EngineError, EngineErrorCode } from '../common/engine-error.js';
@@ -9,11 +9,17 @@ import type { User } from '../database/schemas/user.js';
 import { ParameterService } from './parameter.service.js';
 import type { TokenSession } from './token-session.js';
 
+/** 0a0b0c0d as in Java, whose other 28 bytes are zero; 16 of them are random here. */
+function makeFreeroamTicket(): string {
+  return Buffer.concat([Buffer.from([10, 11, 12, 13]), randomBytes(16), Buffer.alloc(12)]).toString('base64');
+}
+
 /** Sessions live in memory, one per user. */
 @Injectable()
 export class TokenSessionService {
   private readonly byToken = new Map<string, TokenSession>();
   private readonly tokenByUser = new Map<number, string>();
+  private readonly byFreeroamTicket = new Map<string, TokenSession>();
   /** When each user's session was last taken away, by a logout, a kick or a password reset. */
   private readonly revocations = new Map<number, number>();
   private revocationCount = 0;
@@ -40,7 +46,7 @@ export class TokenSessionService {
       throw new StatusReply(401);
     }
     this.replace(user._id);
-    this.byToken.set(securityToken, {
+    const session: TokenSession = {
       securityToken,
       userId: user._id,
       user,
@@ -51,8 +57,11 @@ export class TokenSessionService {
       activeLobbyId: null,
       eventSessionId: null,
       relayCryptoTicket: null,
+      freeroamTicket: makeFreeroamTicket(),
       allowedPersonaIds: new Set(personas.map((persona) => persona._id)),
-    });
+    };
+    this.byToken.set(securityToken, session);
+    this.byFreeroamTicket.set(session.freeroamTicket, session);
     this.tokenByUser.set(user._id, securityToken);
     return securityToken;
   }
@@ -72,6 +81,12 @@ export class TokenSessionService {
   findByUserId(userId: number): TokenSession | null {
     const token = this.tokenByUser.get(userId);
     return (token === undefined ? undefined : this.byToken.get(token)) ?? null;
+  }
+
+  /** Whether this is the freeroam ticket of someone who is logged in. */
+  isFreeroamTicket(ticket: string): boolean {
+    const session = this.byFreeroamTicket.get(ticket);
+    return session !== undefined && this.clock.now() <= session.expirationDate;
   }
 
   /** False once the session was taken away or replaced. */
@@ -97,6 +112,7 @@ export class TokenSessionService {
   private replace(userId: number): void {
     const token = this.tokenByUser.get(userId);
     if (token !== undefined) {
+      this.byFreeroamTicket.delete(this.byToken.get(token)!.freeroamTicket);
       this.tokenByUser.delete(userId);
       this.byToken.delete(token);
     }

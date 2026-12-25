@@ -19,10 +19,11 @@ const near = (actual: number, expected: number): void => {
   assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
 };
 
-test('a handshake of 58 bytes with type 06 gives the client tick', () => {
-  const handshake = hex(`000006${zeros(49)}271000000000`);
+test('a handshake of 58 bytes with type 06 gives the ticket and the client tick', () => {
+  const ticket = '0a0b0c0d'.repeat(8);
+  const handshake = hex(`000006${ticket}${zeros(17)}271000000000`);
   assert.equal(handshake.length, 58);
-  assert.deepEqual(parseHandshake(handshake), { clientTick: 10000 });
+  assert.deepEqual(parseHandshake(handshake), { ticket: hex(ticket), clientTick: 10000 });
   assert.equal(parseHandshake(handshake.subarray(0, 57)), null);
   assert.equal(parseHandshake(Buffer.concat([handshake, hex('00')])), null);
   assert.equal(parseHandshake(hex(`000007${zeros(49)}271000000000`)), null);

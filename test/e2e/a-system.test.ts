@@ -134,6 +134,17 @@ test('the crypto tickets', async () => {
   assert.equal(first.SessionKey, 'AAAAAAAAAAAAAAAAAAAAAA==');
   assert.equal(Buffer.from(first.TicketIv!, 'base64').length, 16);
   assert.notEqual(first.TicketIv, second.TicketIv);
+  assert.equal(first.CryptoTicket, second.CryptoTicket);
+
+  const own = async (headers: Record<string, string>) => {
+    const answer = await server.request('GET', '/crypto/cryptoticket', { headers });
+    return unmarshal('ClientServerCryptoTicket', answer.body).CryptoTicket!;
+  };
+  const mine = await own(user.headers);
+  assert.deepEqual([...Buffer.from(mine, 'base64').subarray(0, 4)], [10, 11, 12, 13]);
+  assert.equal(Buffer.from(mine, 'base64').length, 32);
+  assert.equal(await own(user.headers), mine);
+  assert.equal(await own({ ...user.headers, securityToken: 'wrong' }), first.CryptoTicket);
 
   const sessions = server.app.get(TokenSessionService);
   sessions.setRelayCryptoTicket(sessions.findByUserId(user.userId)!, 'the ticket');

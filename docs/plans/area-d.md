@@ -242,7 +242,8 @@ All numbers big-endian except the persona id. Keyed by `address:port`. Datagrams
 |---|---|---|
 | 0 | 2 | sequence |
 | 2 | 1 | `06` |
-| 3 | 49 | not read (ticket and IV [derived]) |
+| 3 | 32 | ticket |
+| 35 | 17 | not read (IV) |
 | 52 | 2 | client tick |
 | 54 | 4 | checksum, not read |
 
@@ -342,8 +343,8 @@ At T+400 B sends B2 with echo `0002`; A has sent nothing new (tick `6990`): 44 b
 
 **Never more bytes to an unproven sender.** Each client has a budget = bytes received - bytes sent, counted from the handshake (58 - 11 = 47).
 - Unproven: a reply is sent only if its smallest form (44 bytes) fits; each slot body is written only if it still fits, otherwise `00 ff` if that slot was sent in full before, else `ff ff`, and the slot's state does not change. In the example B: 47 + 90 - 44 = 93; + 33 = 126, minus 113 = 13; + 33 = 46, minus 44 = 2. So a normal client sees no difference.
-- Proof: the echo. Sequences counted up by 1 could be guessed by a sender with a false address, so while a client is unproven each reply's sequence rises by a random 1..16 (`randomInt(1, 17)`), which looks like ordinary packet loss. Echoing 8 different sequences that were really sent, with no wrong one between, makes it proven; from then on +1 and no budget. An echo of 0 counts neither way. The last 64 sent are remembered. A blind guess hits about one number in 8.5, so 8 in a row is about 4 in 10^8.
-- A client with 100 packets and still unproven is logged once (no address), because it would mean that the echo is not what we think.
+- Proof: the ticket (changed 2026-12-25, after the first captures of the real game). `crypto/cryptoticket` gives every login a ticket of its own (`0a0b0c0d`, 16 random bytes, 12 zero bytes), and the game sends it at offset 3 of the handshake. A known ticket makes the client proven at once: no budget. One ticket holds one client, so a handshake from a new port removes the client of the old one. A request without a login still gets Java's common ticket, whose holder stays unproven. The first design took the echo as proof, with random steps of 1..16 in the sequence: the real game ignores every reply unless the sequence starts at 0 and rises by 1, and then echoes `ffff`.
+- A client with 100 packets and still unproven is logged once (no address): it shook hands without the ticket of a login.
 
 Limits: 4,000 clients; 64 unproven per address. Over the limit a handshake is ignored.
 
@@ -458,7 +459,7 @@ None stops the build.
 3. **Forged body check** (security, can wait). If real clients send one of the listed names to each other, that feature stops working and the name must leave the list. The log line names the element, not the text.
 4. **`messages/game`** of the old REST plugin is in no source here. Built: `sendChatAnnouncement` sends `createSystemMessage(text)` as a server message to every logged-in persona. Can wait.
 5. **Random part in the race ticket** (security, can wait). If a client refuses it, leave the 16 bytes zero and drop that one comparison; the other checks stay.
-6. **Random sequence steps in freeroam** (security, can wait). If the client dislikes them, set the step to 1; the echo proof is then guessable.
+6. **Random sequence steps in freeroam**: closed 2026-12-25. The game does not accept them, nor a random first sequence; see the ticket in 3.4.
 7. **A race waits until all entrants said hello**, as in the original. If one crashes while loading, the others wait for the game's own 30 s limit. Can wait.
 8. **Offline messages are dropped**, Openfire stored them. Can wait.
 9. **Kicking someone out of a group** (`muc#admin`) answers 503; no source shows the client using it. Can wait.

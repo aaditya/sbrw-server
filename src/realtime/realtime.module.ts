@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TokenSessionService } from '../account/token-session.service.js';
 import { Clock } from '../common/clock.js';
 import { AppConfig } from '../config/config.js';
 import { FreeroamWorld } from './freeroam/freeroam-world.js';
@@ -23,9 +24,13 @@ const time = (clock: Clock) => (): number => clock.now().getTime();
     UdpOutlets,
     {
       provide: FreeroamWorld,
-      inject: [Clock, UdpOutlets],
-      useFactory: (clock: Clock, outlets: UdpOutlets) =>
-        new FreeroamWorld({ now: time(clock), send: (data, to) => outlets.freeroam?.send(data, to) }),
+      inject: [Clock, UdpOutlets, TokenSessionService],
+      useFactory: (clock: Clock, outlets: UdpOutlets, sessions: TokenSessionService) =>
+        new FreeroamWorld({
+          now: time(clock),
+          send: (data, to) => outlets.freeroam?.send(data, to),
+          isTicket: (ticket) => sessions.isFreeroamTicket(ticket),
+        }),
     },
     {
       provide: RaceRelay,

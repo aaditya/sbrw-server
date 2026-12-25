@@ -1,18 +1,21 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Get, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { Clock } from '../common/clock.js';
 import { Xml } from '../common/http.js';
-import { Secured, Session } from '../common/secured.js';
+import { Secured, Session, sessionOf } from '../common/secured.js';
 import type { XmlInput } from '../xml/xml.js';
 import { BuildInfo } from './build-info.js';
 import { ParameterService } from './parameter.service.js';
 import { getSceneryId, isValidScenery } from './scenery.js';
 import { ServerInformationService } from './server-information.service.js';
+import { TokenSessionService } from './token-session.service.js';
 import type { TokenSession } from './token-session.js';
 
 const EMPTY_SESSION_KEY = Buffer.alloc(16).toString('base64');
-const HELLO_PACKET = [10, 11, 12, 13];
+/** The ticket of Java, the same for everybody: the freeroam server answers its holder only sparingly. */
+const COMMON_TICKET = Buffer.from([10, 11, 12, 13, ...Buffer.alloc(28)]).toString('base64');
 
 /** CarClassHash, MinRating, MaxRating. */
 const CAR_CLASSES = [
@@ -33,6 +36,7 @@ export class SystemController {
     private readonly clock: Clock,
     private readonly parameters: ParameterService,
     private readonly information: ServerInformationService,
+    private readonly sessions: TokenSessionService,
   ) {}
 
   @Get('systeminfo')
@@ -94,10 +98,17 @@ export class SystemController {
 
   @Get('crypto/cryptoticket')
   @Xml('ClientServerCryptoTicket')
-  cryptoTicket(): XmlInput<'ClientServerCryptoTicket'> {
-    const ticket = Buffer.alloc(32);
-    ticket.set(HELLO_PACKET);
-    return { CryptoTicket: ticket.toString('base64'), SessionKey: EMPTY_SESSION_KEY, TicketIv: ticketIv() };
+  cryptoTicket(@Req() request: Request): XmlInput<'ClientServerCryptoTicket'> {
+    return { CryptoTicket: this.freeroamTicketOf(request), SessionKey: EMPTY_SESSION_KEY, TicketIv: ticketIv() };
+  }
+
+  /** The endpoint is open, as in Java, so a request without a login is not refused. */
+  private freeroamTicketOf(request: Request): string {
+    try {
+      return sessionOf(this.sessions, request).freeroamTicket;
+    } catch {
+      return COMMON_TICKET;
+    }
   }
 
   @Get('getregioninfo')
