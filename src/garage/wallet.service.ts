@@ -39,6 +39,11 @@ export class WalletService {
       .lean<Persona>();
   }
 
+  /** Gives back what a debit took, also to a balance above the maximum, which a gain would not restore. */
+  async refund(personaId: number, { cash = 0, boost = 0 }: { cash?: number; boost?: number }): Promise<void> {
+    await this.db.personas.updateOne({ _id: personaId }, { $inc: { cash, boost } });
+  }
+
   private async maxCash(personaId: number): Promise<number> {
     const persona = await this.db.personas.findById(personaId, { userId: 1 }).lean<Persona>();
     const user = persona && (await this.db.users.findById(persona.userId).lean<User>());
