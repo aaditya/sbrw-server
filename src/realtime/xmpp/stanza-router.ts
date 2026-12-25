@@ -18,6 +18,8 @@ export const STANZA_BURST = 20;
 export const STANZAS_PER_SECOND = 5;
 export const MAX_BODY_CHARS = 8192;
 export const MAX_DROPPED_STANZAS = 100;
+// The stanza's own tag with its attributes, which are relayed and kept too. A game client's is far shorter.
+export const MAX_TAG_CHARS = 1024;
 // All children as they would be written: a body of MAX_BODY_CHARS with its own tags.
 const MAX_CHILDREN_CHARS = MAX_BODY_CHARS + '<body></body>'.length;
 
@@ -134,7 +136,8 @@ export class StanzaRouter implements StanzaHandler {
     }
     session.allowance -= 1;
     // Every child is relayed and kept in the history, not only the body.
-    return contentLength(stanza) > MAX_CHILDREN_CHARS;
+    const tag = serialize(element(stanza.name, stanza.ns, stanza.attrs));
+    return tag.length > MAX_TAG_CHARS || contentLength(stanza) > MAX_CHILDREN_CHARS;
   }
 
   // A sender that keeps flooding is closed.

@@ -347,3 +347,22 @@ test('a stanza with a short body and a long sibling is dropped and never enters 
   const late = t.online(300);
   assert.ok(t.join(late, 300).every((stanza) => !stanza.includes('<body>')));
 });
+
+test('long attributes of the stanza itself are dropped and never enter the history', () => {
+  const t = setup();
+  const [a, b] = [t.online(100), t.online(200)];
+  t.join(a, 100);
+  t.join(b, 200);
+  a.take();
+  b.take();
+  const long = 'a'.repeat(2000);
+  for (const attrs of [{ id: long }, { 'xml:lang': long }]) {
+    for (const [to, type] of [[`channel.EN__1@${CONFERENCE}`, 'groupchat'], ['sbrw.200@127.0.0.1', 'chat']]) {
+      assert.deepEqual(a.give(element('message', undefined, { to, type, ...attrs }, [text('body', 'hi')])), []);
+      assert.deepEqual(b.take(), [], `${type} ${Object.keys(attrs)}`);
+    }
+  }
+  t.router.setAccount(300, PASSWORD);
+  const late = t.online(300);
+  assert.ok(t.join(late, 300).every((stanza) => !stanza.includes('<body>')));
+});
