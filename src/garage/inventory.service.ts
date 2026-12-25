@@ -263,7 +263,8 @@ export class InventoryService implements OnModuleInit, OnApplicationBootstrap {
       .lean<InventoryItem>();
     if (left && left.remainingUseCount <= 0) {
       // The count is asked for again: an add to the stack can have come in between.
-      const { deletedCount } = await this.db.inventoryItems.deleteOne({ _id: item._id, remainingUseCount: { $lte: 0 } });
+      const empty = { _id: item._id, remainingUseCount: { $lte: 0 } };
+      const { deletedCount } = await this.db.inventoryItems.deleteOne(empty);
       if (deletedCount > 0) {
         await this.changeSlots({ _id: left.inventoryId } as Inventory, left.productType, -1);
       }

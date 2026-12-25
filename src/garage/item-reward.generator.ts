@@ -231,7 +231,8 @@ export class RewardGenerator {
   /** Every script of the card pack. */
   getCardPack(packId: string): RewardBuilder {
     return new MultiRewardBuilder(async () => {
-      const pack = await this.sources.db.cardPacks.findOne({ entitlementTag: packId }).sort({ _id: 1 }).lean<CardPack>();
+      const { cardPacks } = this.sources.db;
+      const pack = await cardPacks.findOne({ entitlementTag: packId }).sort({ _id: 1 }).lean<CardPack>();
       if (!pack) {
         throw new Error(`Card pack ${packId} not found`);
       }

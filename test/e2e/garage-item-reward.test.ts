@@ -188,7 +188,8 @@ test('the result of a purchase', async () => {
       generator.rewardQuantityProduct('runflattires', 10), generator.generateSingleItem('perf'),
       generator.cashReward(5000)])`,
   );
-  const result: XmlInput<'CommerceResultTrans'> = { CommerceItems: { CommerceItemTrans: [{ Hash: 1, Title: 'kept' }] } };
+  const kept = { Hash: 1, Title: 'kept' };
+  const result: XmlInput<'CommerceResultTrans'> = { CommerceItems: { CommerceItemTrans: [kept] } };
   rewards.convertRewards(granted, result);
   assert.deepEqual(result.CommerceItems!.CommerceItemTrans, [
     { Hash: 1, Title: 'kept' },
