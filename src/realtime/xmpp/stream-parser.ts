@@ -24,6 +24,7 @@ export class StreamParser {
   private readonly open: OpenElement[] = [];
   private headerSeen = false;
   private stopped = false;
+  private started = false;
   // saxes' own position is only right inside an event, so the characters written are counted here too.
   private written = 0;
   private stanzaStart = 0;
@@ -51,8 +52,11 @@ export class StreamParser {
     if (this.stopped) {
       return;
     }
-    this.written += text.length;
-    this.parser.write(text);
+    // Clients put line breaks before the XML declaration, which XML allows nowhere but at the very start.
+    const input = this.started ? text : text.replace(/^[ \t\r\n]+/, '');
+    this.started ||= input.length > 0;
+    this.written += input.length;
+    this.parser.write(input);
     this.deliver();
     if (this.written - this.stanzaStart > MAX_STANZA_CHARS) {
       this.fail('policy-violation');

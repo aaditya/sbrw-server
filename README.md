@@ -58,7 +58,7 @@ Only `MONGO_URI` is required. Variables that are already set in the environment 
 | Setting | Default | What |
 |---|---|---|
 | `MONGO_URI` | (required) | the MongoDB to use, for example `mongodb://127.0.0.1:27017/sbrw` |
-| `PUBLIC_HOST` | `127.0.0.1` | the address players use |
+| `PUBLIC_HOST` | `127.0.0.1` | the address players use: a host name or IPv4 address only, no `http://`, port or path |
 | `PORT` | `8680` | HTTP |
 | `XMPP_PORT` | `5222` | chat |
 | `RACE_PORT` | `9998` | race relay (UDP) |
