@@ -148,6 +148,19 @@ test('a grant that fails gives the money back', async (t) => {
   assert.deepEqual(await wallet(persona), [20_000_000, 0]);
 });
 
+test('a car purchase that fails after the car is made leaves no car', async (t) => {
+  const persona = await driver();
+  const update = server.db.personas.updateOne.bind(server.db.personas);
+  t.mock.method(server.db.personas, 'updateOne', (...args: Parameters<typeof update>) => {
+    if ((args[1] as { $set?: object }).$set) {
+      throw new Error('the database is gone');
+    }
+    return update(...args);
+  });
+  await assert.rejects(buyCar(persona, car), /the database is gone/);
+  assert.deepEqual([await wallet(persona), await carsOf(persona)], [[350_000, 0], []]);
+});
+
 test('power-ups', async (t) => {
   const persona = await driver({ cash: 30_000 });
   assert.equal(await baskets.buyPowerups('SRV-POWERUP0', persona), 'Success');

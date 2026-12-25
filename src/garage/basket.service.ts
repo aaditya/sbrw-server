@@ -94,10 +94,21 @@ export class BasketService {
         product.price,
         async () => {
           const car = await this.carGrants.addCar(product, persona);
-          const curCarIndex = (await this.carSlots.countPersonasCar(persona._id)) - 1;
-          await this.db.personas.updateOne({ _id: persona._id }, { $set: { curCarIndex } });
-          persona.curCarIndex = curCarIndex;
-          result.PurchasedCars = { OwnedCarTrans: [entity2Trans(car)] };
+          const previousCarIndex = persona.curCarIndex;
+          try {
+            const curCarIndex = (await this.carSlots.countPersonasCar(persona._id)) - 1;
+            await this.db.personas.updateOne({ _id: persona._id }, { $set: { curCarIndex } });
+            persona.curCarIndex = curCarIndex;
+            result.PurchasedCars = { OwnedCarTrans: [entity2Trans(car)] };
+          } catch (error) {
+            // The car goes before the money comes back.
+            await this.db.cars.deleteOne({ _id: car._id });
+            if (persona.curCarIndex !== previousCarIndex) {
+              await this.db.personas.updateOne({ _id: persona._id }, { $set: { curCarIndex: previousCarIndex } });
+              persona.curCarIndex = previousCarIndex;
+            }
+            throw error;
+          }
         },
         () => this.carGrants.assertCarGrantable(product, persona._id),
       );
