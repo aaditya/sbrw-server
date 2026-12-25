@@ -139,7 +139,6 @@ TEST_MONGO_URI=mongodb://127.0.0.1:27017 npm run test:e2e # each test file makes
 | `src/race`, `src/social` | events, lobbies, rewards, friends, reports |
 | `src/realtime` | XMPP chat, free roam and race UDP |
 | `seed`, `tools` | the game data and the scripts that generate it and the XML types from the Java server |
-| `legacy` | the earlier Express server, kept for reference and not used |
 | `docs` | design notes |
 
 To regenerate after the Java server changes:

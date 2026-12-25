@@ -10,7 +10,7 @@ Everything below is a ruling by the orchestrator, provisional for the owner, unl
 2. No other service is needed: HTTP, XMPP chat, freeroam UDP and race UDP run in the one Node process. No Redis, MySQL, Openfire or native build step.
 3. Every HTTP endpoint of the Java server exists under `/Engine.svc` (also with doubled slashes) with the same method, path, auth, XML/JSON output, status codes and effects.
 4. A simulated client can register, log in, create a driver, buy a car, customise it, join an event with a second client, finish it and receive rewards, friends, chat and achievements.
-5. The old Express code is kept untouched in `legacy/`.
+5. The old Express code was kept in `legacy/` during the port and removed after it; it is in the git history up to `eb6e9f0`.
 
 ## Stack
 Node >= 22.12, ESM (`"type": "module"`, imports end in `.js`), TypeScript 7 `strict`, NestJS 12 on Express, `@nestjs/mongoose` 12 + mongoose 9, `saxes` (XML), `selfsigned` (certificate), `nodemailer` (mail). No other dependency. Tests: `node:test` + `node:assert/strict`, compiled by `tsc`, run from `dist/test`. Unit tests `test/unit/**`, tests that need MongoDB `test/e2e/**` (they read `TEST_MONGO_URI` and use a random database name they drop).
