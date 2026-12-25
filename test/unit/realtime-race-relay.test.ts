@@ -97,7 +97,7 @@ test('a hello that does not match a ticket gets nothing', () => {
 test('a hello from a new port takes the place of the old one', () => {
   const { exchange, hello, start } = setup();
   start();
-  assert.deepEqual(ports(exchange(hello(200), B_MOVED)), [1000, 2001]);
+  assert.deepEqual(ports(exchange(hello(200), B_MOVED)), [2001]);
   assert.deepEqual(exchange(SYNC, B), []);
   assert.deepEqual(ports(exchange(SYNC, B_MOVED)), [2001]);
   exchange(syncHello('24'), B_MOVED);
@@ -125,7 +125,7 @@ test('silent talkers are removed and active ones keep their session', () => {
   assert.deepEqual(ports(exchange(BEFORE_100, A)), []);
   assert.deepEqual(exchange(KEEP_ALIVE, B), []);
   // Six minutes after the tickets were made they still work.
-  assert.equal(exchange(hello(200), B).length, 2);
+  assert.equal(exchange(hello(200), B).length, 1);
 
   clock.now += TALKER_TIMEOUT_MS + 1;
   relay.sweep();
@@ -181,4 +181,49 @@ test('the grid index comes from the ticket, not from the sync hello', () => {
   exchange(BEFORE_200, B);
   const [[, fromA]] = exchange(AFTER_100, A);
   assert.equal(fromA.slice(0, 4), '0100');
+});
+
+test('at most 5 hellos of a talker are answered a second, also from a new port', () => {
+  const { clock, exchange, hello } = setup();
+  // Unanswered hellos of a race that is not full do not count.
+  for (let i = 0; i < 8; i++) {
+    exchange(hello(100), A);
+  }
+  const answered = (count: number, from: UdpAddress): number =>
+    Array.from({ length: count }, () => exchange(hello(200), from).length).reduce((sum, n) => sum + n, 0);
+  // Not started yet: each answered hello goes to both racers.
+  assert.equal(answered(9, B), 10);
+  clock.now += 999;
+  assert.equal(answered(1, B_MOVED), 0);
+  clock.now += 1;
+  assert.equal(answered(1, B_MOVED), 2);
+});
+
+test('at most 5 sync hellos of a talker are answered a second, also across a new hello', () => {
+  const { clock, exchange, hello } = setup();
+  exchange(hello(100), A);
+  exchange(hello(200), B);
+  const answered = (count: number): number =>
+    Array.from({ length: count }, () => exchange(syncHello('04'), A).length).reduce((sum, n) => sum + n, 0);
+  assert.equal(answered(9), 5);
+  exchange(hello(100), A);
+  assert.equal(answered(1), 0);
+  clock.now += 1000;
+  assert.equal(answered(1), 1);
+});
+
+test('after the start a repeated hello or sync hello answers only its sender', () => {
+  const { exchange, hello, start } = setup();
+  start();
+  assert.deepEqual(ports(exchange(syncHello('04'), A)), [1000]);
+  assert.deepEqual(ports(exchange(hello(100), A)), [1000]);
+  assert.deepEqual(ports(exchange(syncHello('04'), A)), [1000]);
+});
+
+test('a sync hello of a race that is not full does not count as the start', () => {
+  const { exchange, hello } = setup();
+  exchange(hello(100), A);
+  exchange(syncHello('04'), A);
+  assert.deepEqual(ports(exchange(hello(200), B)), [1000, 2000]);
+  assert.deepEqual(ports(exchange(syncHello('24'), B)), [1000, 2000, 2000]);
 });
