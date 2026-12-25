@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { AccountHooks } from '../../src/account/account-hooks.js';
 import { BanService } from '../../src/account/ban.service.js';
 import { OnlineUsersService } from '../../src/account/online-users.service.js';
 import { ParameterService } from '../../src/account/parameter.service.js';
 import { PresenceService } from '../../src/account/presence.service.js';
 import { TokenSessionService } from '../../src/account/token-session.service.js';
+import { UserService } from '../../src/account/user.service.js';
 import { unmarshal } from '../../src/xml/xml.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { startTestApp } from '../support/test-app.js';
@@ -288,4 +290,68 @@ test('online users are counted every minute', async () => {
   const stats = server.app.get(OnlineUsersService).getOnlineUsersStats();
   assert.equal(stats?.numberOfRegistered, users);
   assert.equal(stats.numberOfOnline, 0);
+});
+
+/** Holds the next read of this user's drivers, as a slow database would. */
+function holdDriverRead(t: TestContext) {
+  let release!: () => void;
+  let arrived!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  const find = server.db.personas.find.bind(server.db.personas);
+  const mocked = t.mock.method(server.db.personas, 'find', (...args: Parameters<typeof find>) => {
+    mocked.mock.restore();
+    return {
+      lean: async () => {
+        arrived();
+        await gate;
+        return find(...args).lean();
+      },
+    };
+  });
+  return { reached, release };
+}
+
+/** As the /ban command of an admin does it. */
+async function ban(email: string): Promise<void> {
+  const user = (await userByEmail(email))!;
+  await server.app.get(BanService).banUser(user, null, 'cheating', null);
+  server.app.get(TokenSessionService).deleteByUserId(user._id);
+}
+
+test('a ban during GetPermanentSession leaves no session', async (t) => {
+  const { email, userId, headers } = await account();
+  const held = holdDriverRead(t);
+  const answer = post('/User/GetPermanentSession', headers);
+  await held.reached;
+  await ban(email);
+  held.release();
+  assert.equal((await answer).status, 401);
+  assert.equal(server.app.get(TokenSessionService).findByUserId(userId), null);
+});
+
+test('a ban during a login leaves no session', async (t) => {
+  const { email, userId, headers } = await account();
+  await post('/User/SecureLogout', headers);
+  const held = holdDriverRead(t);
+  const answer = login(email);
+  await held.reached;
+  await ban(email);
+  held.release();
+  assert.equal((await answer).status, 401);
+  assert.equal(server.app.get(TokenSessionService).findByUserId(userId), null);
+});
+
+test('a ban after GetPermanentSession stored the session leaves no chat account', async (t) => {
+  const { email, userId, headers } = await account();
+  await driver(userId, `R${userId}A`);
+  const users = server.app.get(UserService);
+  const getUserInfo = users.getUserInfo.bind(users);
+  t.mock.method(users, 'getUserInfo', async (...args: Parameters<typeof getUserInfo>) => {
+    await ban(email);
+    return getUserInfo(...args);
+  });
+  passwords.length = 0;
+  assert.equal((await post('/User/GetPermanentSession', headers)).status, 401);
+  assert.deepEqual(passwords, []);
 });

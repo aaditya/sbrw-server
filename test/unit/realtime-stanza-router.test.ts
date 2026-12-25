@@ -327,3 +327,23 @@ test('a body of more than 8192 characters is not relayed', () => {
   assert.deepEqual(say('a'.repeat(8000), element('x', undefined, { a: 'a'.repeat(200) })), []);
   assert.deepEqual(b.take(), []);
 });
+
+test('a stanza with a short body and a long sibling is dropped and never enters the history', () => {
+  const t = setup();
+  const [a, b] = [t.online(100), t.online(200)];
+  t.join(a, 100);
+  t.join(b, 200);
+  a.take();
+  b.take();
+  const say = (sibling: XmlElement) => a.give(element('message', undefined,
+    { to: `channel.EN__1@${CONFERENCE}`, type: 'groupchat' }, [text('body', 'hi'), sibling]));
+  const long = 'a'.repeat(8192);
+  for (const sibling of [text('subject', long), element('x', 'urn:other', {}, [text('y', long)]),
+    element('x', 'urn:other', { a: long })]) {
+    assert.deepEqual(say(sibling), [], sibling.name);
+    assert.deepEqual(b.take(), [], sibling.name);
+  }
+  t.router.setAccount(300, PASSWORD);
+  const late = t.online(300);
+  assert.ok(t.join(late, 300).every((stanza) => !stanza.includes('<body>')));
+});

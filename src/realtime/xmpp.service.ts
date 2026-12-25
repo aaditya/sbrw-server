@@ -21,6 +21,7 @@ export class XmppService implements OnModuleInit {
   onModuleInit(): void {
     this.hooks.onPersonaPassword(async (personaId, password) => this.registerPersona(personaId, password));
     this.hooks.onPersonaDeleted(async (personaId) => this.removePersona(personaId));
+    this.hooks.onPasswordReset(async (personaId) => this.removePersona(personaId));
     this.hooks.countOnlineUsers(() => this.getTotalOnlineUsers());
   }
 

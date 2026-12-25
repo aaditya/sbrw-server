@@ -212,11 +212,24 @@ test('long answers are gzipped for a client that takes it; gzipped requests are 
   assert.equal(await response.text(), '<a/>');
 });
 
+test('connections and the time to send a request are limited', () => {
+  const http = server.app.getHttpServer();
+  assert.deepEqual([http.maxConnections, http.requestTimeout, http.headersTimeout], [2000, 30_000, 30_000]);
+});
+
 test('too large a body is 413', async () => {
   const text = await server.request('POST', '/test/text', { body: 'x'.repeat(1024 * 1024 + 1) });
   assert.deepEqual([text.status, text.body], [413, '']);
-  const form = await server.request('POST', '/test/form', { form: { name: 'x'.repeat(16 * 1024) } });
+  const form = await server.request('POST', '/test/form', { form: { name: 'x'.repeat(1024 * 1024) } });
   assert.deepEqual([form.status, form.body], [413, '']);
+});
+
+test('a body the game labels as a form has the same limit as any other', async () => {
+  const body = `<a>${'x'.repeat(100 * 1024)}</a>`;
+  const headers = { 'content-type': 'application/x-www-form-urlencoded', 'accept-encoding': 'identity' };
+  const answer = await server.request('POST', '/test/text', { headers, body });
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body, body);
 });
 
 /** The built server in an empty directory, so that no .env is found. */

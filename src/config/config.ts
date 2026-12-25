@@ -53,10 +53,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (adminToken !== null && adminToken.length < MIN_ADMIN_TOKEN_LENGTH) {
     throw new StartupError(`ADMIN_TOKEN must have at least ${MIN_ADMIN_TOKEN_LENGTH} characters`);
   }
+  const publicHost = text('PUBLIC_HOST') ?? '127.0.0.1';
+  // It is put into URLs and sent to the game, which takes no IPv6 address.
+  if (/[/:\s]/.test(publicHost)) {
+    throw new StartupError('PUBLIC_HOST must be a host name or IPv4 address, without http://, port or path');
+  }
   return new AppConfig({
     mongoUri,
     port: port('PORT', 8680),
-    publicHost: text('PUBLIC_HOST') ?? '127.0.0.1',
+    publicHost,
     xmppPort: port('XMPP_PORT', 5222),
     freeroamPort: port('FREEROAM_PORT', 9999),
     racePort: port('RACE_PORT', 9998),

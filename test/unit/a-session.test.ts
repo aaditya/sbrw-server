@@ -140,6 +140,7 @@ test('hooks run in order and are awaited; the first failure stops the rest', asy
     'onPersonaLogout',
     'onPersonaDeleted',
     'onPersonaPassword',
+    'onPasswordReset',
     'countOnlineUsers',
   ]);
   const ran: string[] = [];

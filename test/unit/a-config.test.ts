@@ -41,3 +41,11 @@ test('an ADMIN_TOKEN under 16 characters is refused at start, without quoting it
     return error.name === 'StartupError';
   });
 });
+
+test('a PUBLIC_HOST that is more than a host name or IPv4 address is refused at start', () => {
+  const load = (PUBLIC_HOST: string) => loadConfig({ MONGO_URI: URI, PUBLIC_HOST });
+  assert.equal(load('play.example.org').publicHost, 'play.example.org');
+  for (const host of ['http://1.2.3.4', '1.2.3.4:8680', 'example.org/', '1.2.3.4 ', 'my host', '::1']) {
+    assert.throws(() => load(host), { name: 'StartupError', message: /PUBLIC_HOST/ }, host);
+  }
+});

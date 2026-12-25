@@ -14,6 +14,8 @@ import type { TokenSession } from './token-session.js';
 export class TokenSessionService {
   private readonly byToken = new Map<string, TokenSession>();
   private readonly tokenByUser = new Map<number, string>();
+  /** How often each user's session was taken away, by a logout, a kick or a password reset. */
+  private readonly revocations = new Map<number, number>();
 
   constructor(
     private readonly db: Db,
@@ -21,11 +23,22 @@ export class TokenSessionService {
     private readonly parameters: ParameterService,
   ) {}
 
-  async createToken(user: User, clientHostName: string): Promise<string> {
+  /**
+   * stillAllowed is asked after the last read, because a kick may have run while it was under way. Who checks a ban
+   * before the call passes watchRevocations() from before that check.
+   */
+  async createToken(
+    user: User,
+    clientHostName: string,
+    stillAllowed = this.watchRevocations(user._id),
+  ): Promise<string> {
     const personas = await this.db.personas.find({ userId: user._id }, { _id: 1 }).lean();
     const minutes = this.parameters.getIntParam('SESSION_LENGTH_MINUTES', 130);
     const securityToken = randomUUID();
-    this.deleteByUserId(user._id);
+    if (!stillAllowed()) {
+      throw new StatusReply(401);
+    }
+    this.replace(user._id);
     this.byToken.set(securityToken, {
       securityToken,
       userId: user._id,
@@ -60,7 +73,18 @@ export class TokenSessionService {
     return (token === undefined ? undefined : this.byToken.get(token)) ?? null;
   }
 
+  /** Answers whether no session of this user has been taken away since this call. */
+  watchRevocations(userId: number): () => boolean {
+    const before = this.revocations.get(userId);
+    return () => this.revocations.get(userId) === before;
+  }
+
   deleteByUserId(userId: number): void {
+    this.revocations.set(userId, (this.revocations.get(userId) ?? 0) + 1);
+    this.replace(userId);
+  }
+
+  private replace(userId: number): void {
     const token = this.tokenByUser.get(userId);
     if (token !== undefined) {
       this.tokenByUser.delete(userId);

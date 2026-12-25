@@ -13,7 +13,6 @@ function normalise(request: Request, response: Response, next: NextFunction): vo
 
 export const requestMiddleware: RequestHandler[] = [
   normalise,
-  // Every body stays text; the second parser leaves what the first has read.
-  express.text({ type: 'application/x-www-form-urlencoded', limit: '16kb' }),
+  // Every body stays text. One limit for all: the game may label XML as a form.
   express.text({ type: () => true, limit: '1mb' }),
 ];

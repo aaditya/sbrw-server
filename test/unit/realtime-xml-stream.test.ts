@@ -102,3 +102,10 @@ test('addresses are parsed, normalised and written back', () => {
     assert.equal(parseJid(bad), null, bad);
   }
 });
+
+test('whitespace before the XML declaration is ignored', () => {
+  const { parser, events } = record();
+  parser.write('\n');
+  parser.write(` \r\n${HEADER}<presence/>`);
+  assert.deepEqual(events, ['header', 'stanza']);
+});

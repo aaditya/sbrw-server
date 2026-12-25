@@ -165,7 +165,7 @@ test('a hook without a listener stops the start and is named', () => {
   empty.onPersonaCreated(async () => {});
   assert.throws(() => empty.assertComplete(), {
     name: 'StartupError',
-    message: /onPersonaLogin, onPersonaLogout, onPersonaDeleted, onPersonaPassword, countOnlineUsers$/,
+    message: /onPersonaLogin, onPersonaLogout, onPersonaDeleted, onPersonaPassword, onPasswordReset, countOnlineUsers$/,
   });
 });
 

@@ -10,7 +10,9 @@ import { after, before, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import mongoose from 'mongoose';
 import { AccountHooks } from '../../src/account/account-hooks.js';
+import { RecoveryPasswordService } from '../../src/account/recovery-password.service.js';
 import { createApp } from '../../src/bootstrap.js';
+import { Clock } from '../../src/common/clock.js';
 import { AppConfig, loadConfig } from '../../src/config/config.js';
 import { RaceSessionRegistry } from '../../src/realtime/race/race-session-registry.js';
 import { RealtimeServers } from '../../src/realtime/realtime-servers.service.js';
@@ -103,6 +105,22 @@ test('two clients chat, and a deleted persona is disconnected', async (t) => {
 
   await server.app.get(AccountHooks).personaDeleted(102);
   await second.until('<not-authorized xmlns="urn:ietf:params:xml:ns:xmpp-streams"/></stream:error></stream:stream>');
+});
+
+test('a password reset ends the chat of every driver', async (t) => {
+  const { db } = server;
+  const user = await db.insert(db.users, { email: 'reset@example.org', password: 'none', created: new Date() });
+  const drivers = [];
+  for (const name of ['RESET1', 'RESET2']) {
+    const persona = await db.insert(db.personas, { userId: user._id, name });
+    drivers.push(await online(t, persona._id));
+  }
+  const expirationDate = new Date(server.app.get(Clock).now().getTime() + 3_600_000);
+  await db.insert(db.recoveryPasswords, { userId: user._id, randomKey: 'key', expirationDate, isClose: false });
+
+  const ended = drivers.map((client) => client.until('<not-authorized'));
+  assert.equal(await server.app.get(RecoveryPasswordService).resetPassword('new password', 'key'), 'Password changed!');
+  await Promise.all(ended);
 });
 
 test('freeroam answers a handshake on its UDP port', async (t) => {

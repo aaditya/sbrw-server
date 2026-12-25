@@ -122,3 +122,17 @@ test('engine error codes are the Java ones', () => {
   const error = new EngineError(EngineErrorCode.PersonaNotFound, true);
   assert.deepEqual([error.code, error.fatal, error.message], [-771, true, 'PersonaNotFound']);
 });
+
+test('the 21st waiting request of one user is refused', async () => {
+  const lock = new UserLock();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const running = lock.run(1, () => gate);
+  const waiting = Array.from({ length: 20 }, () => lock.run(1, async () => 'ran'));
+  await assert.rejects(lock.run(1, async () => 'ran'), { name: 'StatusReply', status: 503 });
+  await lock.run(2, async () => {});
+  release();
+  await running;
+  assert.deepEqual(await Promise.all(waiting), Array(20).fill('ran'));
+  assert.equal(await lock.run(1, async () => 'ran again'), 'ran again');
+});
