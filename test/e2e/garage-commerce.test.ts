@@ -272,3 +272,24 @@ test('the change counts once for the achievements', async (t) => {
   assert.equal(entries.length, 1);
   assert.equal((entries[0]!['ctx'] as { type: string }).type, 'PAINT');
 });
+
+test('a commerce session with more parts than the limit is refused and the car is unchanged', async () => {
+  const persona = await driver(100_000_000);
+  const car = await carOf(persona);
+  // Entries that would be bought and fitted without the limit.
+  const lists = [
+    ['Paints', 'CustomPaintTrans', { Group: PAINT, Hue: 1, Sat: 1, Slot: 0, Var: 1 }],
+    ['PerformanceParts', 'PerformancePartTrans', { PerformancePartAttribHash: PART }],
+    ['SkillModParts', 'SkillModPartTrans', { SkillModPartAttribHash: PART }],
+    ['Vinyls', 'CustomVinylTrans', { Hash: VINYL }],
+    ['VisualParts', 'VisualPartTrans', { PartHash: PAINT, SlotHash: 1 }],
+  ] as const;
+  for (const [list, entry, value] of lists) {
+    const tooMany = (trans: CustomCarTrans) => {
+      (trans[list] as unknown as Record<string, object[]>)[entry] = Array.from({ length: 501 }, () => ({ ...value }));
+    };
+    assert.deepEqual(await run(persona, { edit: tooMany }), { Status: 'Fail_InvalidBasket' }, list);
+  }
+  assert.deepEqual(await carOf(persona), car);
+  assert.deepEqual(await walletOf(persona), [100_000_000, 100]);
+});

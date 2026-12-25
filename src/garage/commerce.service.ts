@@ -39,6 +39,8 @@ import { WalletService } from './wallet.service.js';
 
 /** The store writes this for a vinyl that is not scaled. */
 const UNSCALED = 3277;
+/** No list of a car comes near this; comparing much longer ones would hold up the whole server. */
+const MAX_LIST_LENGTH = 500;
 
 interface CarDifferences {
   paints: Differences<CustomPaintTrans>;
@@ -84,6 +86,10 @@ export class CommerceService {
     }
     const updated: Car = { ...car };
     details2NewEntity(cleanCar(trans), updated);
+    const { paints, performanceParts, skillModParts, vinyls, visualParts } = updated;
+    if ([paints, performanceParts, skillModParts, vinyls, visualParts].some((list) => list.length > MAX_LIST_LENGTH)) {
+      return { Status: 'Fail_InvalidBasket' };
+    }
     const differences = compare(car, updated);
     const catalog = await this.load(differences);
     const inventory = await this.inventory.getInventory(persona);
