@@ -161,8 +161,9 @@ function localName(name: string): string {
 
 function readObject(element: XmlElement, className: string): Record<string, unknown> {
   const result: Record<string, unknown> = {};
+  const children = byName(element.children);
   for (const field of classes[className]!.fields) {
-    const matches = element.children.filter((child) => child.name === field.name);
+    const matches = children.get(field.name) ?? [];
     if (field.list) {
       const items = field.item
         ? matches.flatMap((wrapper) => wrapper.children.filter((child) => child.name === field.item))
@@ -186,6 +187,20 @@ function readObject(element: XmlElement, className: string): Record<string, unkn
     }
   }
   return result;
+}
+
+/** A Map, because the names come from the client. */
+function byName(elements: XmlElement[]): Map<string, XmlElement[]> {
+  const named = new Map<string, XmlElement[]>();
+  for (const element of elements) {
+    const same = named.get(element.name);
+    if (same) {
+      same.push(element);
+    } else {
+      named.set(element.name, [element]);
+    }
+  }
+  return named;
 }
 
 function readValue(element: XmlElement, type: string): unknown {

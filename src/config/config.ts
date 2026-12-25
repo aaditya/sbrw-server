@@ -1,6 +1,8 @@
 import { resolve } from 'node:path';
 import { StartupError } from '../common/startup-error.js';
 
+const MIN_ADMIN_TOKEN_LENGTH = 16;
+
 export class AppConfig {
   readonly mongoUri: string;
   /** 0 = any free port (tests), for every port here. */
@@ -46,6 +48,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (mongoUri === null) {
     throw new StartupError('MONGO_URI is not set: put it in .env, for example MONGO_URI=mongodb://127.0.0.1:27017/sbrw');
   }
+  const adminToken = text('ADMIN_TOKEN');
+  // Anyone can send guesses, so a short token is as good as none.
+  if (adminToken !== null && adminToken.length < MIN_ADMIN_TOKEN_LENGTH) {
+    throw new StartupError(`ADMIN_TOKEN must have at least ${MIN_ADMIN_TOKEN_LENGTH} characters`);
+  }
   return new AppConfig({
     mongoUri,
     port: port('PORT', 8680),
@@ -53,7 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     xmppPort: port('XMPP_PORT', 5222),
     freeroamPort: port('FREEROAM_PORT', 9999),
     racePort: port('RACE_PORT', 9998),
-    adminToken: text('ADMIN_TOKEN'),
+    adminToken,
     smtpUrl: text('SMTP_URL'),
     mailFrom: text('MAIL_FROM'),
     dataDir: resolve('data'),

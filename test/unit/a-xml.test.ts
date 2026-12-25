@@ -118,3 +118,10 @@ test('a car of the seed survives unmarshal, marshal, unmarshal unchanged', () =>
   assert.equal(car.CustomCar?.Paints?.CustomPaintTrans.length, 6);
   assert.deepEqual(unmarshal('OwnedCarTrans', marshal('OwnedCarTrans', car)), car);
 });
+
+test('element names that every object has are unknown elements like any other', () => {
+  const xml =
+    '<PersonaIdArray><constructor/><__proto__><toString/></__proto__><PersonaIds>' +
+    '<hasOwnProperty/><long>100</long></PersonaIds></PersonaIdArray>';
+  assert.deepEqual(unmarshal('PersonaIdArray', xml), { PersonaIds: { long: [100] } });
+});

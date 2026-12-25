@@ -63,9 +63,9 @@ test('.env wins over the database, which wins over the modding defaults', async 
   assert.equal(parameters.getStrParam('MODDING_BASE_PATH'), 'http://127.0.0.1:8680');
   assert.equal(parameters.getBoolParam('MODDING_ENABLED'), true);
   assert.equal(parameters.getBoolParam('ENABLE_REDIS'), true);
-  const set = await parameterService({ MODDING_ENABLED: 'false' }, { ADMIN_TOKEN: 'token', PUBLIC_HOST: 'host' });
+  const set = await parameterService({ MODDING_ENABLED: 'false' }, { ADMIN_TOKEN: 'sixteen-or-more!', PUBLIC_HOST: 'host' });
   assert.equal(set.getBoolParam('MODDING_ENABLED'), false);
-  assert.equal(set.getStrParam('ANNOUNCEMENT_AUTH'), 'token');
+  assert.equal(set.getStrParam('ANNOUNCEMENT_AUTH'), 'sixteen-or-more!');
   assert.equal(set.getStrParam('UDP_RACE_IP'), 'host');
 });
 

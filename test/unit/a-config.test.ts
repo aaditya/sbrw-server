@@ -32,3 +32,12 @@ test('ports are whole numbers from 0 to 65535 and an error never shows MONGO_URI
     );
   }
 });
+
+test('an ADMIN_TOKEN under 16 characters is refused at start, without quoting it', () => {
+  const load = (ADMIN_TOKEN: string) => loadConfig({ MONGO_URI: URI, ADMIN_TOKEN });
+  assert.equal(load('0123456789abcdef').adminToken, '0123456789abcdef');
+  assert.throws(() => load('hunter2hunter2!'), (error: Error) => {
+    assert.ok(error.message.includes('ADMIN_TOKEN') && !error.message.includes('hunter2'));
+    return error.name === 'StartupError';
+  });
+});
