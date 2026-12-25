@@ -104,9 +104,12 @@ function escape(text: string): string {
 /** What Java holds in a field nobody set: 0 or false for a primitive, nothing for an object. */
 function zero(field: XmlField): number | boolean | bigint | undefined {
   if (!field.primitive) {
-    return field.type === 'bigint' ? 0n : undefined;
+    return undefined;
   }
-  return field.type === 'boolean' ? false : 0;
+  if (field.type === 'boolean') {
+    return false;
+  }
+  return field.type === 'bigint' ? 0n : 0;
 }
 
 function parse(xml: string): XmlElement {

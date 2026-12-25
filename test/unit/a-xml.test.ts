@@ -62,6 +62,7 @@ test('ticks are written in full, dates as ISO text', () => {
   assert.match(text, /<Timestamp>637450560000000000<\/Timestamp>/);
   assert.match(text, /<ExpiryTime>2021-01-01T00:00:00.000Z<\/ExpiryTime>/);
   assert.equal(unmarshal('NewsArticleTrans', text).Timestamp, 637450560000000000n);
+  assert.equal(unmarshal('NewsArticleTrans', '<NewsArticleTrans/>').Timestamp, 0n);
 });
 
 test('unmarshal ignores namespaces, prefixes and unknown elements', () => {
