@@ -11,6 +11,11 @@ import { PasswordService } from './password.js';
 import { PersonaService } from './persona.service.js';
 import { PresenceService } from './presence.service.js';
 import { ReportingController } from './reporting.controller.js';
+import { ServerInformationController } from './server-information.controller.js';
+import { ServerInformationService } from './server-information.service.js';
+import { SessionController } from './session.controller.js';
+import { SessionService } from './session.service.js';
+import { SystemController } from './system.controller.js';
 import { TokenSessionService } from './token-session.service.js';
 import { UserController } from './user.controller.js';
 import { UserService } from './user.service.js';
@@ -26,13 +31,22 @@ const SERVICES = [
   PasswordService,
   PersonaService,
   PresenceService,
+  ServerInformationService,
+  SessionService,
   TokenSessionService,
   UserService,
 ];
 
 @Global()
 @Module({
-  controllers: [DriverPersonaController, ReportingController, UserController],
+  controllers: [
+    DriverPersonaController,
+    ReportingController,
+    ServerInformationController,
+    SessionController,
+    SystemController,
+    UserController,
+  ],
   providers: SERVICES,
   exports: SERVICES,
 })
