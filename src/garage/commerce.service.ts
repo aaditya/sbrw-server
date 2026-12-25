@@ -112,15 +112,22 @@ export class CommerceService {
       return { Status: 'Fail_InsufficientFunds', UpdatedCar: entity2Trans(car) };
     }
     const taken: Plan['taken'] = [];
+    let saved = false;
     try {
       await this.saveCar(updated);
+      saved = true;
       for (const stack of plan.taken) {
         await this.inventory.takeItem(stack.item, stack.quantity);
         taken.push(stack);
       }
     } catch (error) {
       // Every step is tried: one that fails must not cost the driver the rest.
-      await this.undo(`put back the car ${car._id} of driver ${personaId}`, () => this.saveCar(car));
+      const restored = await this.undo(`put back the car ${car._id} of driver ${personaId}`, () => this.saveCar(car));
+      // A car that keeps what was added stays paid for. One that was never written has nothing added.
+      if (saved && !restored) {
+        this.logger.error(`Car ${car._id} of driver ${personaId} keeps its new state, so it stays paid`);
+        throw error;
+      }
       // What the balance really moved by: a gain may have stopped at the maximum.
       const moved = { cash: persona.cash - paid.cash, boost: persona.boost - paid.boost };
       await this.undo(`give back ${moved.cash} cash and ${moved.boost} boost to driver ${personaId}`, () =>
@@ -146,12 +153,14 @@ export class CommerceService {
     };
   }
 
-  /** A step of a rollback. The log names ids only. */
-  private async undo(what: string, step: () => Promise<unknown>): Promise<void> {
+  /** A step of a rollback; false if it failed. The log names ids only. */
+  private async undo(what: string, step: () => Promise<unknown>): Promise<boolean> {
     try {
       await step();
+      return true;
     } catch (error) {
       this.logger.error(`Could not ${what}: ${error instanceof Error ? error.name : 'unknown error'}`);
+      return false;
     }
   }
 

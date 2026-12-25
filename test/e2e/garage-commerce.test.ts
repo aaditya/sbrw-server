@@ -333,15 +333,6 @@ test('a step of the rollback that fails is logged and does not stop the others',
     }
     await giveBack(...args);
   });
-  const update = server.db.cars.updateOne.bind(server.db.cars);
-  let writes = 0;
-  t.mock.method(server.db.cars, 'updateOne', (...args: Parameters<typeof update>) => {
-    writes += 1;
-    if (writes === 2) {
-      throw new Error('no car');
-    }
-    return update(...args);
-  });
   t.mock.method(server.app.get(WalletService, { strict: false }), 'refund', async () => {
     throw new Error('no refund');
   });
@@ -357,9 +348,50 @@ test('a step of the rollback that fails is logged and does not stop the others',
   assert.deepEqual((await items(persona)).map((item) => item.remainingUseCount), [1, 2, 1]);
   assert.equal((await items(persona))[1]!._id, second!._id);
   const lines = logged.mock.calls.map((call) => String(call.arguments[0]));
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 2);
   assert.ok(lines.every((line) => line.includes(`driver ${persona._id}`)));
   assert.ok(lines.some((line) => line.includes(`item ${first!._id}`)));
+});
+
+test('a car that cannot be put back stays paid for', async (t) => {
+  const persona = await driver();
+  await give(persona, 'SRV-PERF-2EB805EA', 1);
+  await give(persona, 'paint', 1);
+  const inventory = server.app.get(InventoryService, { strict: false });
+  const take = inventory.takeItem.bind(inventory);
+  let calls = 0;
+  t.mock.method(inventory, 'takeItem', async (...args: Parameters<typeof take>) => {
+    calls += 1;
+    if (calls === 2) {
+      throw new Error('database gone');
+    }
+    await take(...args);
+  });
+  const update = server.db.cars.updateOne.bind(server.db.cars);
+  let writes = 0;
+  t.mock.method(server.db.cars, 'updateOne', (...args: Parameters<typeof update>) => {
+    writes += 1;
+    if (writes === 2) {
+      throw new Error('no car');
+    }
+    return update(...args);
+  });
+  const logged = t.mock.method(Logger.prototype, 'error', () => {});
+  const change: Change = {
+    edit: (car) => {
+      parts(PART)(car);
+      car.VisualParts!.VisualPartTrans = [{ PartHash: BOOST_PART, SlotHash: 1 }];
+      car.Paints!.CustomPaintTrans = [{ Group: PAINT, Hue: 1, Sat: 1, Slot: 0, Var: 1 }];
+    },
+  };
+  await assert.rejects(run(persona, change), /database gone/);
+  // The car keeps the new parts, so the boost and the used-up part are not given back.
+  assert.equal((await carOf(persona)).performanceParts.length, 1);
+  assert.deepEqual(await walletOf(persona), [100_000, 60]);
+  assert.deepEqual((await items(persona)).map((item) => item.remainingUseCount), [1]);
+  const lines = logged.mock.calls.map((call) => String(call.arguments[0]));
+  const car = (await carOf(persona))._id;
+  assert.ok(lines.some((line) => line.includes(`Car ${car} of driver ${persona._id}`) && line.includes('paid')));
 });
 
 test('the change counts once for the achievements', async (t) => {
