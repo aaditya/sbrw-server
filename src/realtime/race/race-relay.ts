@@ -2,7 +2,15 @@
 
 import { addressKey } from '../udp/udp-endpoint.js';
 import type { SendDatagram, UdpAddress } from '../udp/udp-endpoint.js';
-import { helloReply, keepAliveReply, parseRacePacket, playerPacket, startReply, syncReply } from './race-packets.js';
+import {
+  helloReply,
+  keepAliveReply,
+  parseRacePacket,
+  playerPacket,
+  Received,
+  startReply,
+  syncReply,
+} from './race-packets.js';
 import type { RacePacket, ServerHeader } from './race-packets.js';
 import type { RaceSessionRegistry, RaceTicket } from './race-session-registry.js';
 
@@ -12,6 +20,7 @@ export const MAX_FORWARDED_PER_SECOND = 60;
 export const MAX_HELLOS_PER_SECOND = 5;
 export const MAX_SYNC_HELLOS_PER_SECOND = 5;
 
+type Hello = Extract<RacePacket, { kind: 'hello' }>;
 type SyncHello = Extract<RacePacket, { kind: 'syncHello' }>;
 type PlayerData = Extract<RacePacket, { kind: 'player' }>;
 
@@ -20,7 +29,8 @@ interface Talker {
   readonly sessionId: number;
   readonly personaId: number;
   readonly clientTime: number;
-  readonly gridIndex: number;
+  // The ticket's, until the sync hello names the place the game itself uses.
+  gridIndex: number;
   readonly racers: number;
   lastSeen: number;
   packetCounter: number;
@@ -28,10 +38,10 @@ interface Talker {
   playerInfo: Buffer | null;
   carState: Buffer | null;
   playerCounter: number;
-  secondCounter: number;
-  counterRunning: boolean;
-  // Player info is sent until the talker's first packet of its own has been passed on, then the car state.
-  allInfo: boolean;
+  // Its game has accepted a player packet.
+  confirmed: boolean;
+  readonly controlReceived: Received;
+  readonly playerReceived: Received;
   readonly limits: Limits;
 }
 
@@ -47,6 +57,16 @@ type Session = Map<number, Talker>;
 
 function allHaveParts(session: Session): boolean {
   return [...session.values()].every((talker) => talker.playerInfo && talker.carState);
+}
+
+/**
+ * The game numbers the racers itself, not always as the launch message does, and drops packets that carry its own
+ * number. So its claim counts, but only for a place of this race that no other racer has claimed.
+ */
+function freePlace(session: Session, talker: Talker, claimed: number): number {
+  const taken = new Set([...session.values()].filter((o) => o !== talker && o.syncHello).map((o) => o.gridIndex));
+  const places = Array.from({ length: talker.racers }, (_, place) => place);
+  return [claimed, ...places].find((place) => place < talker.racers && !taken.has(place)) ?? talker.gridIndex;
 }
 
 export class RaceRelay {
@@ -72,7 +92,7 @@ export class RaceRelay {
     if (packet.kind === 'hello') {
       const ticket = this.registry.authenticate(packet.ticket);
       if (ticket) {
-        this.join(ticket, packet.clientTime, from);
+        this.join(ticket, packet, from);
       }
       return;
     }
@@ -85,11 +105,14 @@ export class RaceRelay {
     this.registry.keepAlive(talker.sessionId);
     if (packet.kind === 'player') {
       this.player(session, talker, packet);
-    } else if (packet.kind === 'syncHello') {
+      return;
+    }
+    talker.controlReceived.add(packet.counter);
+    if (packet.kind === 'syncHello') {
       this.syncHello(session, talker, packet);
     } else {
       const reply = packet.kind === 'sync' ? syncReply : keepAliveReply;
-      this.send(reply(this.header(talker), packet.counter), talker.from);
+      this.send(reply(this.header(talker), talker.controlReceived), talker.from);
     }
   }
 
@@ -115,7 +138,7 @@ export class RaceRelay {
     }
   }
 
-  private join(ticket: RaceTicket, clientTime: number, from: UdpAddress): void {
+  private join(ticket: RaceTicket, { counter, clientTime }: Hello, from: UdpAddress): void {
     // A new hello replaces whoever held this address, and the persona's talker at another one. It does not
     // renew the persona's limits.
     const limits = this.sessions.get(ticket.sessionId)?.get(ticket.personaId)?.limits
@@ -142,9 +165,9 @@ export class RaceRelay {
       playerInfo: null,
       carState: null,
       playerCounter: 0,
-      secondCounter: 0xffff,
-      counterRunning: false,
-      allInfo: true,
+      confirmed: false,
+      controlReceived: Received.afterHello(counter),
+      playerReceived: Received.fromZero(),
       limits,
     };
     const session = this.sessions.get(ticket.sessionId) ?? new Map<number, Talker>();
@@ -165,11 +188,14 @@ export class RaceRelay {
   }
 
   private sendStart(talker: Talker): void {
-    const { counter, sessionId, racers } = talker.syncHello!;
-    this.send(startReply(this.header(talker), counter, sessionId, racers), talker.from);
+    const { sessionId, racers } = talker.syncHello!;
+    this.send(startReply(this.header(talker), talker.controlReceived, sessionId, racers), talker.from);
   }
 
   private syncHello(session: Session, talker: Talker, packet: SyncHello): void {
+    if (!talker.syncHello) {
+      talker.gridIndex = freePlace(session, talker, packet.gridIndex);
+    }
     talker.syncHello = packet;
     if (!this.allow(talker.limits.syncHelloAt, MAX_SYNC_HELLOS_PER_SECOND)) {
       return;
@@ -186,25 +212,22 @@ export class RaceRelay {
   }
 
   private player(session: Session, sender: Talker, packet: PlayerData): void {
-    if (packet.before) {
-      sender.playerInfo = packet.playerInfo ?? sender.playerInfo;
-      sender.carState = packet.carState ?? sender.carState;
-    }
+    sender.playerReceived.add(packet.counter);
+    sender.confirmed = !packet.before;
+    sender.playerInfo = packet.playerInfo ?? sender.playerInfo;
+    sender.carState = packet.carState ?? sender.carState;
     if (!allHaveParts(session) || !this.allow(sender.limits.forwardedAt, MAX_FORWARDED_PER_SECOND)) {
       return;
     }
-    if (packet.before) {
-      for (const talker of session.values()) {
-        if (talker.counterRunning) {
-          talker.secondCounter += 1;
-        }
-        this.pass(session, talker, talker.allInfo ? talker.playerInfo! : talker.carState!);
+    sender.playerCounter += 1;
+    const whole = Buffer.concat([sender.playerInfo!, sender.carState!]);
+    for (const other of session.values()) {
+      if (other !== sender) {
+        // Until a game has accepted a player packet it needs to be told who is driving, whatever the sender sends.
+        const payload = other.confirmed ? packet.forwarded : whole;
+        this.send(playerPacket(sender.gridIndex, sender.playerCounter, other.playerReceived, payload), other.from);
       }
     }
-    sender.allInfo = false;
-    sender.counterRunning = true;
-    sender.secondCounter = 2;
-    this.pass(session, sender, packet.forwarded);
   }
 
   // Counts one more in the last second, unless that would pass the limit.
@@ -218,16 +241,5 @@ export class RaceRelay {
     }
     times.push(now);
     return true;
-  }
-
-  // Sends one talker's data to all the others of the race.
-  private pass(session: Session, talker: Talker, payload: Buffer): void {
-    talker.playerCounter += 1;
-    const bytes = playerPacket(talker.gridIndex, talker.playerCounter, talker.secondCounter, payload);
-    for (const other of session.values()) {
-      if (other !== talker) {
-        this.send(bytes, other.from);
-      }
-    }
   }
 }

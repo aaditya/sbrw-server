@@ -27,7 +27,7 @@ S10 (D-P9): each race talker may have at most 60 packets per second forwarded; t
 S11 (C-P12): use up the power-up first, then send; at most 32 receivers, otherwise 503.
 S12 (A-P8): the owner of the hardware row is `session.userId`, never the `UserID` in the body.
 S13 (C-P3): the petition's reporter is `session.activePersonaId`. (A-P1): an `ADMIN_TOKEN` shorter than 16 characters is refused at start. (A-P2): XML element names are looked up in a `Map`.
-S14 (D-P9): a racer's grid index comes from the ticket, never from the sync hello.
+S14 (D-P9), changed on 2026-12-26 after the first race of two real games: a racer's grid index is the one its game names in its first sync hello, if that place is in the race and no other racer has claimed it; otherwise the first free place. Before, it came from the ticket. The games number the racers differently from the launch message, and a game that got the other car under its own number dropped every packet.
 
 # Later rulings
 L1 (C-P12): negative counts and values that are not finite in a pursuit or team escape packet are read as 0, so no division by zero or negative factor reaches the reward. Upper bounds stay as in Java and are named for the owner.

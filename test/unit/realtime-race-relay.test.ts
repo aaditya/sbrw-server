@@ -66,21 +66,33 @@ test('the worked example, byte for byte', () => {
   assert.deepEqual(exchange(SYNC, A), [[1000, '00000402680013880003bfff01030040b7ff01010101']]);
   assert.deepEqual(exchange(KEEP_ALIVE, A), [[1000, '00000502680013880004dfffff01010101']]);
 
+  // 200 has not said who is driving yet.
   assert.deepEqual(exchange(BEFORE_100, A), []);
   assert.deepEqual(exchange(BEFORE_200, B), [
-    [2000, '01000001ffffffff0203414c50ff01010101'],
-    [1000, '01010001ffffffff0203425241ff01010101'],
-    [1000, '010100020002ffff0203425241120498765432ff01010101'],
+    [1000, '010100010000ffff0203425241120498765432ff01010101'],
   ]);
+});
 
-  // Not a "before" packet: only the other one gets it.
-  assert.deepEqual(exchange(AFTER_100, A), [[2000, '010000020002ffff120411111111ff01010101']]);
-  // Now both send positions only once they have sent a packet of their own.
-  assert.deepEqual(exchange(BEFORE_200, B), [
-    [2000, '010000030003ffff120412345678ff01010101'],
-    [1000, '010100030003ffff120498765432ff01010101'],
-    [1000, '010100040002ffff0203425241120498765432ff01010101'],
-  ]);
+test('a game is told who is driving until it accepts a player packet, however far the other one is', () => {
+  const { exchange, start } = setup();
+  start();
+  exchange(BEFORE_100, A);
+  exchange(BEFORE_200, B);
+  // 100 has accepted one and sends positions only; 200 still gets the name, with the newest position.
+  assert.deepEqual(exchange(AFTER_100, A), [[2000, '010000010000ffff0203414c50120411111111ff01010101']]);
+  exchange(hex('01010001000100017fff120498765432ffaabbccdd00'), B);
+  assert.deepEqual(exchange(AFTER_100, A), [[2000, '010000020001ffff120411111111ff01010101']]);
+});
+
+test('only what has arrived is confirmed, with a gap for what is missing', () => {
+  const { exchange, start } = setup();
+  start();
+  const confirmed = (packet: Buffer): string => exchange(packet, A)[0]![1].slice(16, 24);
+  const keepAlive = (counter: string): Buffer => hex(`00${counter}07000000000000ffffffff00000000`);
+  // A repeated acknowledgement in the client's packet changes nothing: its own counter is what counts.
+  assert.equal(confirmed(keepAlive('0003')), '0003bfff');
+  assert.equal(confirmed(keepAlive('0005')), '00056fff');
+  assert.equal(confirmed(keepAlive('0004')), '0005efff');
 });
 
 test('a hello that does not match a ticket gets nothing', () => {
@@ -102,7 +114,7 @@ test('a hello from a new port takes the place of the old one', () => {
   assert.deepEqual(ports(exchange(SYNC, B_MOVED)), [2001]);
   exchange(syncHello('24'), B_MOVED);
   exchange(BEFORE_200, B_MOVED);
-  assert.deepEqual(ports(exchange(BEFORE_100, A)), [1000, 2001, 2001]);
+  assert.deepEqual(ports(exchange(BEFORE_100, A)), [2001]);
 });
 
 test('a race waits for all its racers', () => {
@@ -170,17 +182,28 @@ test('a talker has at most 60 packets a second forwarded, also across a new hell
   assert.ok(forwarded(1) > 0);
 });
 
-test('the grid index comes from the ticket, not from the sync hello', () => {
+// The place each of the two is known by to the other one, after these sync hellos.
+function places(...claims: ['A' | 'B', string][]): string[] {
   const { exchange, hello } = setup();
   exchange(hello(100), A);
   exchange(hello(200), B);
-  // Both claim the other one's place: byte 20 is 24 for grid 1 and 04 for grid 0.
-  exchange(syncHello('24'), A);
-  exchange(syncHello('04'), B);
+  for (const [who, slot] of claims) {
+    exchange(syncHello(slot), who === 'A' ? A : B);
+  }
   exchange(BEFORE_100, A);
   exchange(BEFORE_200, B);
-  const [[, fromA]] = exchange(AFTER_100, A);
-  assert.equal(fromA.slice(0, 4), '0100');
+  return [exchange(AFTER_100, A), exchange(BEFORE_200, B)].map(([sent]) => sent![1].slice(2, 4));
+}
+
+test('a racer has the place its game names, also when the tickets say otherwise', () => {
+  // Byte 20 is 04 for place 0 and 24 for place 1.
+  assert.deepEqual(places(['A', '24'], ['B', '04']), ['01', '00']);
+});
+
+test('a racer cannot take a place that is claimed, is not in the race, or change its own', () => {
+  assert.deepEqual(places(['A', '04'], ['B', '04']), ['00', '01']);
+  assert.deepEqual(places(['A', 'e4'], ['B', '24']), ['00', '01']);
+  assert.deepEqual(places(['A', '04'], ['B', '24'], ['A', '24']), ['00', '01']);
 });
 
 test('at most 5 hellos of a talker are answered a second, also from a new port', () => {

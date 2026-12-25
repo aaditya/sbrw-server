@@ -401,6 +401,12 @@ A "before" packet does step 4, then step 5.
 
 Length-6 is right: in both places the original treats the last 6 bytes as `ff`, 4 checksum bytes and 1 more. Do not "correct" it.
 
+**Changed on 2026-12-26, after recordings of two real games.** These replace the rules above and the player packets of the example below.
+- The two bytes called second counter, and the two after them, confirm what has arrived from the racer the packet goes to: the highest counter, then a bit for each of the 16 before it. The sync packets do the same. The game drops a packet that confirms a counter it has not sent yet.
+- A client's own counter is at 1 (2) in control packets and at 4 (2) in player packets, which start at 0. The bytes at 9 are its confirmation of ours.
+- "Before" means that the client has not accepted a player packet yet. Until it has, it gets the other racer's `playerInfo` and newest `carState`; after that, the sender's data as it is.
+- The grid index: see S14 in `rulings.md`.
+
 **Worked example.** Time `6800`, session 7, personas 100 (grid 0) and 200 (grid 1), client time `1388`.
 ```
 hello of 100 (75)   00000106 + ticket + 16 x aa + 00 + 1388 + 00000000         -> no answer
