@@ -73,6 +73,11 @@ test('every cash car of the dealer is sold for boost as well, and only the cash 
   }
 });
 
+test('no car needs more than level 2', () => {
+  const cars = rows('products').filter((row) => row.productType === 'PRESETCAR');
+  assert.deepEqual(cars.filter((car) => car.level > 2 || car.minLevel > 2).map((car) => car.productId), []);
+});
+
 test('a win gives performance parts of 5 stars in one of five cases, and every reward table still adds up', () => {
   const table = (name: string) => rows('rewardTables').find((row) => row.name === name);
   const weights = (name: string): number[] => table(name).items.map((item: any) => item.dropWeight);

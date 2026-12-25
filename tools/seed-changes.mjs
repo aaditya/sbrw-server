@@ -1,6 +1,8 @@
 // Where this server's data differs from the dump of the Java server. convert-seed.mjs applies it.
 const DEALER = 'NFSW_NA_EP_PRESET_RIDES_ALL_Category';
 const CASH_PER_BOOST = 100;
+/** No car of the dealer needs a higher level. */
+const MAX_CAR_LEVEL = 2;
 
 /** Per finishing place: the chance that a performance part has 1, 2, 3, 4 and 5 stars. */
 const PART_STARS = {
@@ -21,6 +23,12 @@ export function changeShop(products, basketDefinitions) {
     resalePrice: 3_500_000,
     secondaryIcon: '',
   });
+
+  for (const product of products) {
+    if (product.categoryName === DEALER && product.productType === 'PRESETCAR') {
+      product.level = Math.min(product.level, MAX_CAR_LEVEL);
+    }
+  }
 
   // Every cash car of the dealer is sold for boost as well, as a second product.
   const definitions = new Map(basketDefinitions.map((definition) => [definition._id, definition]));
