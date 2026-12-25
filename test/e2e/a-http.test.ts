@@ -212,6 +212,11 @@ test('long answers are gzipped for a client that takes it; gzipped requests are 
   assert.equal(await response.text(), '<a/>');
 });
 
+test('connections and the time to send a request are limited', () => {
+  const http = server.app.getHttpServer();
+  assert.deepEqual([http.maxConnections, http.requestTimeout, http.headersTimeout], [2000, 30_000, 30_000]);
+});
+
 test('too large a body is 413', async () => {
   const text = await server.request('POST', '/test/text', { body: 'x'.repeat(1024 * 1024 + 1) });
   assert.deepEqual([text.status, text.body], [413, '']);

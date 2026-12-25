@@ -12,6 +12,9 @@ import { ResponseInterceptor } from './common/response.interceptor.js';
 import type { AppConfig } from './config/config.js';
 import { checkDatabase } from './database/check-database.js';
 
+const MAX_CONNECTIONS = 2_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+
 /** The server, initialised but not yet listening. areas: see AppModule.register. */
 export async function createApp(
   config: AppConfig,
@@ -23,6 +26,11 @@ export async function createApp(
     bodyParser: false,
     abortOnError: false,
   });
+  const http = app.getHttpServer();
+  http.maxConnections = MAX_CONNECTIONS;
+  // Both: Node swaps them when the headers may take longer than the whole request.
+  http.headersTimeout = REQUEST_TIMEOUT_MS;
+  http.requestTimeout = REQUEST_TIMEOUT_MS;
   app.disable('x-powered-by');
   app.set('etag', false);
   app.setGlobalPrefix('Engine.svc', { exclude: ['index.json', 'password', 'forgotPasswd'] });
