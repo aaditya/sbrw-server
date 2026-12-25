@@ -20,6 +20,8 @@ npm i
 npm start
 ```
 
+On Windows, copy the file with `copy .env.example .env`.
+
 Then add this server in the launcher with the address `http://<host>:8680/Engine.svc`, where `<host>` is `127.0.0.1` on
 the computer that runs the server. Register an account from the launcher and log in.
 
@@ -68,6 +70,7 @@ Only `MONGO_URI` is required. Variables that are already set in the environment 
 | `MAIL_FROM` | parameter `EMAIL_FROM` | sender of those mails |
 
 With `SMTP_URL` set, players reset a password at `http://<PUBLIC_HOST>:8680/forgotPasswd`. Without it no mail is sent.
+The link in the mail is always `http://<PUBLIC_HOST>:<PORT>/...`, also when a proxy with HTTPS stands in front.
 
 ## Running the server
 
