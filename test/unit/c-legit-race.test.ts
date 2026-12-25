@@ -40,6 +40,11 @@ describe('LegitRaceService', () => {
     assert.deepEqual(reports, [[0, 5, 3, 'hacksDetected=4 (event 3; session 7)', 11, 0, 4]]);
   });
 
+  test('a negative HacksDetected pays nothing', async () => {
+    assert.equal(await check(SPRINT, { HacksDetected: -1 }), false);
+    assert.deepEqual(reports, [[0, 5, 3, 'hacksDetected=-1 (event 3; session 7)', 11, 0, -1]]);
+  });
+
   test('team escape: no more cops disabled than deployed, unless the race was not finished', async () => {
     const cops = { CopsDisabled: 3, CopsDeployed: 2 };
     assert.equal(await check(TEAM_ESCAPE, cops), false);

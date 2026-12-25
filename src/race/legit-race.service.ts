@@ -39,7 +39,7 @@ export class LegitRaceService {
       await this.report(personaId, packet, `Abnormal event time: ${time} (${minimum}; session ${session._id})`);
       return false;
     }
-    if (packet.HacksDetected > 0) {
+    if (packet.HacksDetected !== 0) {
       await this.report(personaId, packet, `hacksDetected=${packet.HacksDetected} (${where})`);
       return false;
     }

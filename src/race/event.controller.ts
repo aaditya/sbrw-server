@@ -2,6 +2,7 @@
 import { Controller, Post, Put } from '@nestjs/common';
 import { TokenSessionService } from '../account/token-session.service.js';
 import type { TokenSession } from '../account/token-session.js';
+import { EngineError, EngineErrorCode } from '../common/engine-error.js';
 import { QueryInt, TextBody, Xml } from '../common/http.js';
 import { Secured, Session } from '../common/secured.js';
 import type { PursuitArbitrationPacket, TeamEscapeArbitrationPacket } from '../xml/schema.generated.js';
@@ -70,7 +71,12 @@ export class EventController {
     @QueryInt('eventSessionId') eventSessionId: number | null,
     @TextBody() body: string,
   ): Promise<string> {
-    const result = await this.handlePursuit(await this.context(eventSessionId), session, body);
+    const context = await this.context(eventSessionId);
+    // Only a single player pursuit ends with a bust. A team escape reports its busts in its arbitration.
+    if (eventModeFromId(context.event.eventModeId).name !== 'PURSUIT_SP') {
+      throw new EngineError(EngineErrorCode.SecurityKickedArbitration, true);
+    }
+    const result = await this.handlePursuit(context, session, body);
     this.sessions.setEventSessionId(session, null);
     return result;
   }

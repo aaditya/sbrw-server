@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, mock, test } from 'node:test';
 import { ParameterService } from '../../src/account/parameter.service.js';
 import { TokenSessionService } from '../../src/account/token-session.service.js';
+import { EngineErrorCode } from '../../src/common/engine-error.js';
 import type { Event } from '../../src/database/schemas/event.js';
 import type { EventData } from '../../src/database/schemas/event-data.js';
 import { MatchmakingService } from '../../src/race/matchmaking.service.js';
@@ -228,4 +229,19 @@ test('negative counts and values that are not finite are read as 0 in a team esc
   await b.ok('POST', `/event/bust?eventSessionId=${sessionId}`, body);
   const [row] = await rows(sessionId);
   assert.deepEqual([row!.heat, row!.costToState], [0, 0]);
+});
+
+test('bust on a circuit session is refused and pays nothing', async () => {
+  const a = await driver();
+  const sessionId = await alone(a, (await event(100))._id);
+  const before = await server.db.personas.findById(a.personaId).lean().orFail();
+  const body = marshal('PursuitArbitrationPacket', {
+    CarId: a.carId, FinishReason: 518, EventDurationInMilliseconds: 100_000, Heat: 3, CostToState: 40_000,
+  });
+  const answer = await a.call('POST', `/event/bust?eventSessionId=${sessionId}`, body);
+  assert.equal(answer.status, 503);
+  assert.equal(unmarshal('EngineExceptionTrans', answer.body).ErrorCode, EngineErrorCode.SecurityKickedArbitration);
+  assert.deepEqual(await server.db.personas.findById(a.personaId).lean().orFail(), before);
+  assert.equal((await rows(sessionId))[0]!.finishReason, 0);
+  assert.equal(a.login.eventSessionId, sessionId);
 });
