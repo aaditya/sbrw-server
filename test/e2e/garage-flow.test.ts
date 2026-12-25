@@ -65,7 +65,7 @@ test('register and create a driver', async () => {
   const profile = unmarshal('ProfileData', await ok('POST', createPath));
   personaId = profile.PersonaId;
   await ok('POST', `/User/SecureLoginPersona?personaId=${personaId}`);
-  assert.deepEqual([profile.Cash, profile.Level], [350_000, 60]);
+  assert.deepEqual([profile.Cash, profile.Level], [350_000, 1]);
   assert.equal((await inventory()).InventoryItems!.InventoryItemTrans.length, 11);
 });
 
@@ -84,7 +84,7 @@ test('buying a car, with achievements sent over XMPP; a failing send does not fa
   ]);
   assert.deepEqual(bought.InvalidBasket, {});
   assert.equal(bought.InventoryItems!.InventoryItemTrans.length, 1);
-  assert.equal((await driver()).score, 21);
+  assert.equal((await driver()).score, 1);
   const [to, typeName] = send.mock.calls.at(-1)!.arguments;
   assert.deepEqual([to, typeName], [personaId, 'XMPP_ResponseTypeAchievementsAwarded']);
 });

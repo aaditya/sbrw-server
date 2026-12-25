@@ -26,7 +26,7 @@ Then add this server in the launcher with the address `http://<host>:8680/Engine
 the computer that runs the server. Register an account from the launcher and log in.
 
 The first start fills an empty database with the game data (cars, shop, events, achievements). Later starts change
-nothing in it. New drivers start at level 60 with 350,000 cash (parameters `STARTING_LEVEL_NUMBER` and
+nothing in it. New drivers start at level 1 with 350,000 cash (parameters `STARTING_LEVEL_NUMBER` and
 `STARTING_CASH_AMOUNT`).
 
 ## Hosting for others

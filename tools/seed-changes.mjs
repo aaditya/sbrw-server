@@ -55,6 +55,11 @@ export function changeShop(products, basketDefinitions) {
   }
 }
 
+/** New drivers start at level 1. Changes the rows of parameters.json. */
+export function changeParameters(parameters) {
+  parameters.find(({ _id }) => _id === 'STARTING_LEVEL_NUMBER').value = '1';
+}
+
 /** Makes good performance parts likelier. Changes the rows of rewardTables.json. */
 export function changeRewards(rewardTables) {
   for (const { name, items } of rewardTables) {

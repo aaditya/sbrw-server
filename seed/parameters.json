@@ -52,7 +52,7 @@
 {"_id":"STARTING_INVENTORY_PERF_SLOTS","value":"100"},
 {"_id":"STARTING_INVENTORY_SKILL_SLOTS","value":"150"},
 {"_id":"STARTING_INVENTORY_VISUAL_SLOTS","value":"200"},
-{"_id":"STARTING_LEVEL_NUMBER","value":"60"},
+{"_id":"STARTING_LEVEL_NUMBER","value":"1"},
 {"_id":"TH_BASE_CASH","value":"1200"},
 {"_id":"TH_BASE_REP","value":"1200"},
 {"_id":"TH_CASH_MULTIPLIER","value":"1"},

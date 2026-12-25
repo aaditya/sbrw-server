@@ -60,7 +60,7 @@ test('CreatePersona makes the driver, its treasure hunt and runs the hooks', asy
   assert.equal(answer.status, 200, answer.body);
   const profile = unmarshal('ProfileData', answer.body);
   assert.ok(answer.body.includes('<Cash>350000.0</Cash>'));
-  assert.equal(profile.Level, 60);
+  assert.equal(profile.Level, 1);
   assert.equal(profile.IconIndex, 3);
   assert.equal(profile.Name, 'TESTER');
   const id = profile.PersonaId;

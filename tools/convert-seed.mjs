@@ -3,7 +3,7 @@
 // The INSERTs carry no column names, so those come from the schema.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { changeRewards, changeShop } from './seed-changes.mjs';
+import { changeParameters, changeRewards, changeShop } from './seed-changes.mjs';
 
 /** Columns that keep their name. */
 const same = (names) => Object.fromEntries(names.split(' ').map((name) => [name, name]));
@@ -336,6 +336,7 @@ function convert(dataFile, schemaFile) {
   }
   changeShop(seed.get('products'), seed.get('basketDefinitions'));
   changeRewards(seed.get('rewardTables'));
+  changeParameters(seed.get('parameters'));
   for (const [name, rows] of seed) {
     const lines = rows.map((row) => JSON.stringify(row)).join(',\n');
     writeFileSync(fileURLToPath(new URL(`${name}.json`, folder)), `[\n${lines}\n]\n`);
