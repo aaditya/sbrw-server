@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Logger } from '@nestjs/common';
-import { forgedElement } from './body-guard.js';
+import { forgedElementIn } from './body-guard.js';
 import { formatJid, parseJid } from './jid.js';
 import type { Jid } from './jid.js';
 import { MucRooms } from './muc-rooms.js';
@@ -8,7 +8,7 @@ import type { Occupant } from './muc-rooms.js';
 import { stanzaError } from './stanza-error.js';
 import type { StanzaErrorCondition } from './stanza-error.js';
 import type { ClientConnection, StanzaHandler } from './types.js';
-import { child, element, serialize, textOf } from './xml-element.js';
+import { child, element, textOf } from './xml-element.js';
 import type { XmlElement } from './xml-element.js';
 
 export const GAME_SUBJECT = '1337733113377331';
@@ -64,6 +64,9 @@ export class StanzaRouter implements StanzaHandler {
       return;
     }
     const session = this.byConnection.get(connection);
+    if (session && this.refusedAsForged(session, stanza)) {
+      return;
+    }
     if (stanza.name === 'iq') {
       this.iq(connection, session, stanza);
     } else if (!session) {
@@ -103,6 +106,21 @@ export class StanzaRouter implements StanzaHandler {
     };
     const children = [element('subject', undefined, {}, [GAME_SUBJECT]), element('body', undefined, {}, [body])];
     session.send(element('message', undefined, attrs, children));
+    return true;
+  }
+
+  // Checked before anything can be relayed. A second body is refused: which one the client reads is unknown.
+  private refusedAsForged(session: Session, stanza: XmlElement): boolean {
+    const bodies = stanza.children.filter((c) => typeof c !== 'string' && c.name === 'body');
+    const forged = bodies.length > 1 ? 'second body' : forgedElementIn(stanza, session.personaId);
+    if (!forged) {
+      return false;
+    }
+    this.logger.warn(`Refused a forged stanza (${forged}) of persona ${session.personaId}`);
+    // An error or a result is never answered.
+    if (stanza.attrs.type !== 'error' && stanza.attrs.type !== 'result') {
+      session.send(stanzaError(stanza, session.jid, 'forbidden'));
+    }
     return true;
   }
 
@@ -295,12 +313,6 @@ export class StanzaRouter implements StanzaHandler {
     if (!target) {
       return;
     }
-    const forged = forgedIn(stanza, session.personaId);
-    if (forged) {
-      this.logger.warn(`Refused a forged ${forged} message of persona ${session.personaId}`);
-      session.send(stanzaError(stanza, session.jid, 'forbidden'));
-      return;
-    }
     if (target.domain === `conference.${this.domain}`) {
       this.rooms.handleMessage(session, stanza, target);
       return;
@@ -329,21 +341,6 @@ export class StanzaRouter implements StanzaHandler {
     const attrs = { from: session.jid, to: formatJid(target), type, id, 'xml:lang': stanza.attrs['xml:lang'] };
     return element(stanza.name, undefined, attrs, stanza.children);
   }
-}
-
-// Every body element counts, with any markup inside it.
-function forgedIn(message: XmlElement, personaId: number): string | null {
-  for (const part of message.children) {
-    if (typeof part === 'string' || part.name !== 'body') {
-      continue;
-    }
-    const body = part.children.map((c) => (typeof c === 'string' ? c : serialize(c))).join('');
-    const forged = forgedElement(body, personaId);
-    if (forged) {
-      return forged;
-    }
-  }
-  return null;
 }
 
 function discoInfo(category: string, type: string, name: string, features: string[]): XmlElement {

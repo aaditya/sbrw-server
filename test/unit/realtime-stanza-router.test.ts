@@ -257,3 +257,40 @@ test('server messages and removed accounts', () => {
   const again = t.connect();
   assert.match(again.give(login({ username: 'sbrw.100', digest: DIGEST, resource: 'EA-Chat' }))[0], /code="401"/);
 });
+
+test('every element of a relayed stanza is guarded, and a second body is refused', () => {
+  const t = setup();
+  const [a, b] = [t.online(100), t.online(200)];
+  t.join(a, 100);
+  t.join(b, 200);
+  a.take();
+  b.take();
+  const body = text('body', 'hi');
+  const invite = '<LobbyInvite/>';
+  const hidden = [
+    [body, body],
+    [body, element('body', 'urn:other', {}, ['there'])],
+    [body, text('subject', invite)],
+    [body, element('x', 'urn:other', {}, [element('LobbyInvite')])],
+    [body, element('x', 'urn:other', {}, [element('y', 'urn:other', {}, [invite])])],
+    [body, element('FromPersonaId', 'urn:other', {}, ['200'])],
+    [element('body', undefined, {}, ['<Lobby', element('i'), 'Invite/>'])],
+    [element('body', undefined, {}, ['<Lobby', text('i', 'Invite/>')])],
+  ];
+  for (const [index, children] of hidden.entries()) {
+    for (const to of ['sbrw.200@127.0.0.1', `channel.EN__1@${CONFERENCE}`]) {
+      const type = to.includes('@conference') ? 'groupchat' : 'chat';
+      const reply = a.give(element('message', undefined, { to, type }, children));
+      assert.match(reply[0] ?? '', /<error code="403" type="auth">/, `${index} ${to}`);
+      assert.deepEqual(b.take(), [], `${index} ${to}`);
+    }
+  }
+  const status = text('status', invite);
+  for (const to of ['sbrw.200@127.0.0.1', `channel.EN__1@${CONFERENCE}/sbrw.100`]) {
+    assert.match(a.give(element('presence', undefined, { to }, [status]))[0] ?? '', /code="403"/, to);
+    assert.deepEqual(b.take(), [], to);
+  }
+  const query = element('query', 'urn:other', {}, [invite]);
+  assert.match(a.give(iq('get', 'q', query, 'sbrw.200@127.0.0.1'))[0] ?? '', /code="403"/);
+  assert.deepEqual(b.take(), []);
+});
