@@ -11,6 +11,8 @@ import { PerformanceService } from '../../src/garage/performance.service.js';
 import { ProductService } from '../../src/garage/product.service.js';
 import { DnfTimerService } from '../../src/race/dnf-timer.service.js';
 import { EventResultDragService } from '../../src/race/event-result-drag.service.js';
+import { EventResultPursuitService } from '../../src/race/event-result-pursuit.service.js';
+import { EventResultTeamEscapeService } from '../../src/race/event-result-team-escape.service.js';
 import { EventResultRouteService } from '../../src/race/event-result-route.service.js';
 import { EventService } from '../../src/race/event.service.js';
 import { LegitRaceService } from '../../src/race/legit-race.service.js';
@@ -59,6 +61,8 @@ import { SocialService } from '../../src/social/social.service.js';
     PowerupTrackingService,
     EventResultRouteService,
     EventResultDragService,
+    EventResultPursuitService,
+    EventResultTeamEscapeService,
   ],
 })
 export class RaceTestModule {}
