@@ -7,6 +7,7 @@ import type { RacePacket, ServerHeader } from './race-packets.js';
 import type { RaceSessionRegistry, RaceTicket } from './race-session-registry.js';
 
 export const TALKER_TIMEOUT_MS = 60_000;
+export const MAX_FORWARDED_PER_SECOND = 60;
 
 type SyncHello = Extract<RacePacket, { kind: 'syncHello' }>;
 type PlayerData = Extract<RacePacket, { kind: 'player' }>;
@@ -27,6 +28,8 @@ interface Talker {
   counterRunning: boolean;
   // Player info is sent until the talker's first packet of its own has been passed on, then the car state.
   allInfo: boolean;
+  // When this entrant's packets of the last second were forwarded.
+  readonly forwardedAt: number[];
 }
 
 // One talker per entrant, keyed by persona id.
@@ -101,7 +104,9 @@ export class RaceRelay {
   }
 
   private join(ticket: RaceTicket, clientTime: number, from: UdpAddress): void {
-    // A new hello replaces whoever held this address, and the persona's talker at another one.
+    // A new hello replaces whoever held this address, and the persona's talker at another one. It does not
+    // renew the persona's forwarding limit.
+    const forwardedAt = this.sessions.get(ticket.sessionId)?.get(ticket.personaId)?.forwardedAt ?? [];
     const atAddress = this.talkers.get(addressKey(from));
     if (atAddress) {
       this.remove(atAddress);
@@ -126,6 +131,7 @@ export class RaceRelay {
       secondCounter: 0xffff,
       counterRunning: false,
       allInfo: true,
+      forwardedAt,
     };
     const session = this.sessions.get(ticket.sessionId) ?? new Map<number, Talker>();
     session.set(talker.personaId, talker);
@@ -164,21 +170,35 @@ export class RaceRelay {
     if (packet.before) {
       sender.playerInfo = packet.playerInfo ?? sender.playerInfo;
       sender.carState = packet.carState ?? sender.carState;
-      if (allHaveParts(session)) {
-        for (const talker of session.values()) {
-          if (talker.counterRunning) {
-            talker.secondCounter += 1;
-          }
-          this.pass(session, talker, talker.allInfo ? talker.playerInfo! : talker.carState!);
+    }
+    if (!allHaveParts(session) || !this.mayForward(sender)) {
+      return;
+    }
+    if (packet.before) {
+      for (const talker of session.values()) {
+        if (talker.counterRunning) {
+          talker.secondCounter += 1;
         }
+        this.pass(session, talker, talker.allInfo ? talker.playerInfo! : talker.carState!);
       }
     }
-    if (allHaveParts(session)) {
-      sender.allInfo = false;
-      sender.counterRunning = true;
-      sender.secondCounter = 2;
-      this.pass(session, sender, packet.forwarded);
+    sender.allInfo = false;
+    sender.counterRunning = true;
+    sender.secondCounter = 2;
+    this.pass(session, sender, packet.forwarded);
+  }
+
+  private mayForward(sender: Talker): boolean {
+    const now = this.now();
+    const times = sender.forwardedAt;
+    while (times.length > 0 && now - times[0]! >= 1000) {
+      times.shift();
     }
+    if (times.length >= MAX_FORWARDED_PER_SECOND) {
+      return false;
+    }
+    times.push(now);
+    return true;
   }
 
   // Sends one talker's data to all the others of the race.

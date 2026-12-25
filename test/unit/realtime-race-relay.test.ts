@@ -152,3 +152,20 @@ test('random bytes from a known address never throw', () => {
     assert.doesNotThrow(() => relay.handle(data, A));
   }
 });
+
+test('a talker has at most 60 packets a second forwarded, also across a new hello', () => {
+  const { clock, exchange, hello, start } = setup();
+  start();
+  exchange(BEFORE_100, A);
+  // Nothing of 100 was forwarded yet: its first packet came before 200 had sent its parts.
+  exchange(BEFORE_200, B);
+  const forwarded = (count: number): number =>
+    Array.from({ length: count }, () => exchange(AFTER_100, A).length).reduce((sum, n) => sum + n, 0);
+  assert.equal(forwarded(70), 60);
+  clock.now += 999;
+  assert.equal(forwarded(1), 0);
+  exchange(hello(100), A);
+  assert.deepEqual(exchange(BEFORE_100, A), []);
+  clock.now += 1;
+  assert.ok(forwarded(1) > 0);
+});
