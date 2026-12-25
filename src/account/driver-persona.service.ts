@@ -16,6 +16,17 @@ const MAX_PERSONAS = 3;
 const MAX_LIST_IDS = 100;
 const MAX_MOTTO_LENGTH = 255;
 
+export function toProfileData(persona: Persona): XmlInput<'ProfileData'> {
+  return {
+    Name: persona.name,
+    Cash: persona.cash,
+    Boost: persona.boost,
+    IconIndex: persona.iconIndex,
+    PersonaId: persona._id,
+    Level: persona.level,
+  };
+}
+
 @Injectable()
 export class DriverPersonaService {
   constructor(
@@ -67,7 +78,7 @@ export class DriverPersonaService {
       await this.removeRows(persona._id);
       throw error;
     }
-    return this.castPersona(persona);
+    return toProfileData(persona);
   }
 
   async createThInformation(persona: Persona): Promise<void> {
@@ -121,7 +132,7 @@ export class DriverPersonaService {
   async getPersonaInfo(personaId: number): Promise<XmlInput<'ProfileData'>> {
     const persona = await this.requirePersona(personaId);
     return {
-      ...this.castPersona(persona),
+      ...toProfileData(persona),
       Badges: await this.getBadges(personaId),
       Motto: persona.motto ?? undefined,
       PercentToLevel: persona.percentToLevel,
@@ -220,17 +231,6 @@ export class DriverPersonaService {
       throw new Error(`No driver ${personaId}`);
     }
     return persona;
-  }
-
-  private castPersona(persona: Persona): XmlInput<'ProfileData'> {
-    return {
-      Name: persona.name,
-      Cash: persona.cash,
-      Boost: persona.boost,
-      IconIndex: persona.iconIndex,
-      PersonaId: persona._id,
-      Level: persona.level,
-    };
   }
 
   /** One update, so that two changes at once cannot lose money. null: no row passed the filter. */

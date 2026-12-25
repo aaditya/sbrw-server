@@ -21,7 +21,8 @@ import type { RewardedItemsContainer } from './item-reward.js';
 import { entity2Trans } from './owned-car-converter.js';
 import { ProductService } from './product.service.js';
 
-const CASH_HASH = -429893590;
+/** The hash of a cash reward in an answer. */
+export const CASH_REWARD_HASH = -429893590;
 
 @Injectable()
 export class ItemRewardService {
@@ -69,7 +70,7 @@ export class ItemRewardService {
     const inventoryItems = ((result.InventoryItems ??= {}).InventoryItemTrans ??= []);
     const cars = ((result.PurchasedCars ??= {}).OwnedCarTrans ??= []);
     for (const { cash } of rewarded.cashRewardList) {
-      commerceItems.push({ Title: `LB_CASH,${cash}`, Hash: CASH_HASH });
+      commerceItems.push({ Title: `LB_CASH,${cash}`, Hash: CASH_REWARD_HASH });
     }
     for (const { inventoryItemEntity, productEntity, useCount } of rewarded.inventoryItemList) {
       const title = productEntity.productTitle ?? '';

@@ -6,6 +6,7 @@ import { DriverPersonaService } from '../account/driver-persona.service.js';
 import { ParameterService } from '../account/parameter.service.js';
 import { Clock } from '../common/clock.js';
 import { EngineError, EngineErrorCode } from '../common/engine-error.js';
+import { localDateTime } from '../common/time.js';
 import { Db, isDuplicateKey } from '../database/db.service.js';
 import type { InventoryItem } from '../database/schemas/inventory-item.js';
 import type { Inventory } from '../database/schemas/inventory.js';
@@ -309,13 +310,4 @@ export class InventoryService implements OnModuleInit, OnApplicationBootstrap {
 
 function slotOf(productType: string): (typeof SLOTS)[keyof typeof SLOTS] | undefined {
   return SLOTS[productType.toUpperCase() as keyof typeof SLOTS];
-}
-
-/** The server's local time, 'YYYY-MM-DDTHH:mm:ss'. */
-function localDateTime(date: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-  return (
-    `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}` +
-    `T${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
-  );
 }

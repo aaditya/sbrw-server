@@ -17,7 +17,7 @@ import type { User } from '../database/schemas/user.js';
 import { DropService } from '../garage/drop.service.js';
 import { InventoryService } from '../garage/inventory.service.js';
 import { ItemRewardCash, ItemRewardProduct, ItemRewardQuantityProduct } from '../garage/item-reward.js';
-import { ItemRewardService } from '../garage/item-reward.service.js';
+import { CASH_REWARD_HASH, ItemRewardService } from '../garage/item-reward.service.js';
 import { ProductService } from '../garage/product.service.js';
 import type { EnumRewardType } from '../xml/schema.generated.js';
 import type { XmlInput } from '../xml/xml.js';
@@ -57,8 +57,6 @@ type BaseRewardConfig = Pick<
   'baseRepReward' | 'baseCashReward' | 'levelRepRewardMultiplier' | 'levelCashRewardMultiplier'
 >;
 type LuckyDrawItem = XmlInput<'LuckyDrawItem'>;
-
-const CASH_REWARD_HASH = -429893590;
 
 @Injectable()
 export class RewardService {

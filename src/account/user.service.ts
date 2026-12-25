@@ -7,6 +7,7 @@ import type { User } from '../database/schemas/user.js';
 import type { LoginStatusVO } from '../xml/schema.generated.js';
 import type { XmlInput } from '../xml/xml.js';
 import { AccountHooks } from './account-hooks.js';
+import { toProfileData } from './driver-persona.service.js';
 import { ParameterService } from './parameter.service.js';
 import { PasswordService } from './password.js';
 
@@ -112,14 +113,7 @@ export class UserService {
     return {
       defaultPersonaIdx: user.selectedPersonaIndex,
       personas: {
-        ProfileData: personas.map((persona) => ({
-          Name: persona.name,
-          Cash: persona.cash,
-          IconIndex: persona.iconIndex,
-          PersonaId: persona._id,
-          Level: persona.level,
-          Boost: persona.boost,
-        })),
+        ProfileData: personas.map(toProfileData),
       },
       user: { userId: user._id },
     };

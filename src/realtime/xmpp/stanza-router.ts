@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { safeEqual } from '../../common/safe-equal.js';
 import { Logger } from '@nestjs/common';
 import { forgedElementIn } from './body-guard.js';
 import { formatJid, parseJid } from './jid.js';
@@ -345,8 +346,8 @@ export class StanzaRouter implements StanzaHandler {
     const expected = password ?? NO_PASSWORD;
     const plain = child(auth, 'password');
     const matches = plain
-      ? sameText(textOf(plain), expected)
-      : sameText(textOf(child(auth, 'digest')).toLowerCase(), sha1(streamId + expected).toString('hex'));
+      ? safeEqual(textOf(plain), expected)
+      : safeEqual(textOf(child(auth, 'digest')).toLowerCase(), sha1(streamId + expected).toString('hex'));
     return matches && password !== undefined ? Number(digits) : null;
   }
 
@@ -398,8 +399,4 @@ function discoInfo(category: string, type: string, name: string, features: strin
 
 function sha1(text: string): Buffer {
   return createHash('sha1').update(text).digest();
-}
-
-function sameText(a: string, b: string): boolean {
-  return timingSafeEqual(sha1(a), sha1(b));
 }

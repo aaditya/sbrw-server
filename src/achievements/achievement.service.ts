@@ -5,6 +5,7 @@ import { AccountHooks } from '../account/account-hooks.js';
 import { DriverPersonaService } from '../account/driver-persona.service.js';
 import { Clock } from '../common/clock.js';
 import { EngineError, EngineErrorCode } from '../common/engine-error.js';
+import { localDateTime } from '../common/time.js';
 import { Db } from '../database/db.service.js';
 import { isRare } from '../database/schemas/achievement-rank.js';
 import type { AchievementRank } from '../database/schemas/achievement-rank.js';
@@ -385,11 +386,7 @@ function definitionPacket(
  * what the game is sent by the Java server, so it is kept.
  */
 function formatAchievedOn(date: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-  return (
-    `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}` +
-    `T${two(date.getHours() % 12 || 12)}:${two(date.getMinutes())}:${two(date.getSeconds())}`
-  );
+  return localDateTime(date, date.getHours() % 12 || 12);
 }
 
 function stackOf(error: unknown): string {

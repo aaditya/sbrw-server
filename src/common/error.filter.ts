@@ -1,6 +1,7 @@
 import { Catch, HttpException, Logger, NotFoundException } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { isDuplicateKey } from '../database/db.service.js';
 import type { XmlTypeName } from '../xml/schema.generated.js';
 import { marshal } from '../xml/xml.js';
 import { compress } from './compress.js';
@@ -58,8 +59,8 @@ export class ErrorFilter implements ExceptionFilter {
   /** Never the query string: it carries passwords. */
   private log(request: Request, error: unknown): void {
     const path = request.originalUrl.split('?')[0];
-    const { code, message } = (error ?? {}) as { code?: unknown; message?: string };
-    if (code === 11000) {
+    if (isDuplicateKey(error)) {
+      const { message } = error as { message?: string };
       // The message quotes the duplicate value, for example an email.
       this.logger.error(`${request.method} ${path}: duplicate key in index ${/index: (\S+)/.exec(message ?? '')?.[1]}`);
       return;
