@@ -1,22 +1,13 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
-import type { XmlInput } from '../xml/xml.js';
-
-/** The part of area D's XmppService the timer needs; RaceModule binds it to that service. */
-export abstract class DnfMessages {
-  abstract sendToPersona(
-    personaId: number,
-    typeName: 'XMPP_ResponseTypeEventTimedOut',
-    value: XmlInput<'XMPP_ResponseTypeEventTimedOut'>,
-  ): boolean;
-}
+import { XmppService } from '../realtime/xmpp.service.js';
 
 @Injectable()
 export class DnfTimerService {
   constructor(
     private readonly clock: Clock,
-    private readonly xmpp: DnfMessages,
+    private readonly xmpp: XmppService,
   ) {}
 
   scheduleDNF(session: { sessionId: number; dnfTimerTime: number }, personaId: number): void {

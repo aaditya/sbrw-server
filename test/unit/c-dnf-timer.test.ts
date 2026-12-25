@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { DnfTimerService } from '../../src/race/dnf-timer.service.js';
+import type { XmppService } from '../../src/realtime/xmpp.service.js';
 import { FakeClock } from '../support/fake-clock.js';
 
 describe('DNF timer', () => {
@@ -15,7 +16,7 @@ describe('DNF timer', () => {
       },
     };
 
-    new DnfTimerService(clock, xmpp).scheduleDNF({ sessionId: 7, dnfTimerTime: 60000 }, 5);
+    new DnfTimerService(clock, xmpp as unknown as XmppService).scheduleDNF({ sessionId: 7, dnfTimerTime: 60000 }, 5);
 
     await clock.advance(59999);
     assert.deepEqual(sent, []);
