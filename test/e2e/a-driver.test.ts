@@ -313,8 +313,5 @@ test('the default car follows curCarIndex', async () => {
   await personas.changeDefaultCar(id, second._id);
   assert.equal(await index(), 1);
   assert.equal((await personas.getCarByOwnedCarId(first._id))?.durability, 10);
-  await personas.repairAllCars(id);
-  const cars = await db.cars.find({ personaId: id }).lean();
-  assert.deepEqual(cars.map((car) => car.durability), [100, 100]);
   assert.equal((await personas.getPersonaById(id))?.name, 'DRIVER1');
 });

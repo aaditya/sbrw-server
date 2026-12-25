@@ -141,7 +141,12 @@ export class AchievementService implements OnModuleInit, OnApplicationBootstrap 
       },
     };
     for (const listener of this.listeners) {
-      await listener(persona._id, message);
+      // What was earned is stored by now; the request that earned it must not fail over telling someone.
+      try {
+        await listener(persona._id, message);
+      } catch (error) {
+        this.logger.error(`A listener for the achievements of driver ${persona._id} failed`, stackOf(error));
+      }
     }
   }
 

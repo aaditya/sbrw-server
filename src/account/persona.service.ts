@@ -43,10 +43,6 @@ export class PersonaService {
     return this.db.cars.findById(ownedCarId).lean<Car>().exec();
   }
 
-  async repairAllCars(personaId: number): Promise<void> {
-    await this.db.cars.updateMany({ personaId }, { $set: { durability: 100 } });
-  }
-
   async updateBadges(personaId: number, badgeBundle: BadgeBundle): Promise<void> {
     // Everything is checked before the first write: Java's transaction kept all or nothing.
     for (const badge of badgeBundle.Badges) {

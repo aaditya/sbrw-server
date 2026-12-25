@@ -229,3 +229,17 @@ test('the scripts of the seed run', async (t) => {
     assert.ok(Number.isFinite(engine.eval(row.updateValue!, bindings)), `value ${row._id}`);
   }
 });
+
+// Last in the file: a listener cannot be taken away again.
+test('a listener that fails does not fail the commit, and the others are still told', async (t) => {
+  t.mock.method(Logger.prototype, 'error', () => {});
+  const told: number[] = [];
+  achievements.onAwarded(() => {
+    throw new Error('the chat is broken');
+  });
+  achievements.onAwarded(async () => Promise.reject(new Error('so is this one')));
+  achievements.onAwarded((personaId) => told.push(personaId));
+  const persona = await driverWithWins(0);
+  await commit(persona, 'EVENT', win());
+  assert.deepEqual(told, [persona._id]);
+});
