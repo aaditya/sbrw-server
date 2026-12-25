@@ -9,7 +9,7 @@ import type { Occupant } from './muc-rooms.js';
 import { stanzaError } from './stanza-error.js';
 import type { StanzaErrorCondition } from './stanza-error.js';
 import type { ClientConnection, StanzaHandler } from './types.js';
-import { child, element, serialize, textOf } from './xml-element.js';
+import { child, element, escapeText, serialize, textOf } from './xml-element.js';
 import type { XmlElement } from './xml-element.js';
 
 export const GAME_SUBJECT = '1337733113377331';
@@ -391,9 +391,9 @@ export class StanzaRouter implements StanzaHandler {
   }
 }
 
-// Text as it is, markup as it would be written.
+// Both text and markup as they would be written: an escaped character is several on the wire.
 function contentLength(node: XmlElement): number {
-  return node.children.reduce((sum, c) => sum + (typeof c === 'string' ? c.length : serialize(c).length), 0);
+  return node.children.reduce((sum, c) => sum + (typeof c === 'string' ? escapeText(c) : serialize(c)).length, 0);
 }
 
 function discoInfo(category: string, type: string, name: string, features: string[]): XmlElement {

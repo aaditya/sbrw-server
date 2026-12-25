@@ -348,6 +348,20 @@ test('a stanza with a short body and a long sibling is dropped and never enters 
   assert.ok(t.join(late, 300).every((stanza) => !stanza.includes('<body>')));
 });
 
+test('counts text beside the body as it is written', () => {
+  const t = setup();
+  const [a, b] = [t.online(100), t.online(200)];
+  t.join(a, 100);
+  t.join(b, 200);
+  a.take();
+  b.take();
+  // 8,180 characters unescaped, five times as many on the wire.
+  const message = element('message', undefined, { to: `channel.EN__1@${CONFERENCE}`, type: 'groupchat' },
+    [text('body', 'hi'), '&'.repeat(8180)]);
+  assert.deepEqual(a.give(message), []);
+  assert.deepEqual(b.take(), []);
+});
+
 test('long attributes of the stanza itself are dropped and never enter the history', () => {
   const t = setup();
   const [a, b] = [t.online(100), t.online(200)];
