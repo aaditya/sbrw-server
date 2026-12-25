@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import { EngineError, EngineErrorCode } from '../common/engine-error.js';
 import { randomInt32, wrapInt } from '../common/java-number.js';
+import { StatusReply } from '../common/http.js';
 import { localDate } from '../common/time.js';
 import { Db, isDuplicateKey } from '../database/db.service.js';
 import { isRare } from '../database/schemas/achievement-rank.js';
@@ -37,12 +38,16 @@ export class DriverPersonaService {
     private readonly hooks: AccountHooks,
   ) {}
 
-  /** password: what the driver will use for the chat. A failing step leaves no trace of the driver. */
+  /**
+   * password: what the driver will use for the chat. stillAllowed is asked right before the chat account is made,
+   * because a kick may have run by then. A failing step leaves no trace of the driver.
+   */
   async createPersona(
     userId: number,
     name: string,
     iconIndex: number,
     password: string,
+    stillAllowed: () => boolean,
   ): Promise<XmlInput<'ProfileData'>> {
     if ((await this.db.personas.countDocuments({ userId })) >= MAX_PERSONAS) {
       throw new EngineError(EngineErrorCode.MaximumNumberOfPersonasForUserReached, false);
@@ -73,6 +78,9 @@ export class DriverPersonaService {
     try {
       await this.createThInformation(persona);
       await this.hooks.personaCreated(persona);
+      if (!stillAllowed()) {
+        throw new StatusReply(401);
+      }
       await this.hooks.personaPassword(persona._id, password);
     } catch (error) {
       await this.removeRows(persona._id);

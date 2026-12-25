@@ -51,7 +51,7 @@ export class UserController {
     const securityToken = await this.sessions.createToken(
       session.user,
       remoteAddress(request),
-      () => current() === session.securityToken,
+      () => this.sessions.isCurrent(session),
     );
     const info = await this.users.getUserInfo(session.user);
     for (const persona of info.personas!.ProfileData!) {

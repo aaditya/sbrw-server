@@ -74,6 +74,11 @@ export class TokenSessionService {
     return (token === undefined ? undefined : this.byToken.get(token)) ?? null;
   }
 
+  /** False once the session was taken away or replaced. */
+  isCurrent(session: TokenSession): boolean {
+    return this.findByUserId(session.userId)?.securityToken === session.securityToken;
+  }
+
   /** For a watch that has to start before the user is known: take it first, then pass it to watchRevocations(). */
   revocationMark(): number {
     return this.revocationCount;

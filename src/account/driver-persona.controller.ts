@@ -63,7 +63,8 @@ export class DriverPersonaController {
       throw new EngineError(EngineErrorCode.DisplayNameDuplicate, true);
     }
     const password = session.securityToken.slice(0, 16);
-    const profile = await this.drivers.createPersona(session.userId, name, iconIndex ?? 0, password);
+    const stillAllowed = () => this.sessions.isCurrent(session);
+    const profile = await this.drivers.createPersona(session.userId, name, iconIndex ?? 0, password, stillAllowed);
     session.allowedPersonaIds.add(profile.PersonaId!);
     return profile;
   }

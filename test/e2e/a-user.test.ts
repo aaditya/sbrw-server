@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { AccountHooks } from '../../src/account/account-hooks.js';
 import { BanService } from '../../src/account/ban.service.js';
+import { DriverPersonaService } from '../../src/account/driver-persona.service.js';
 import { OnlineUsersService } from '../../src/account/online-users.service.js';
 import { ParameterService } from '../../src/account/parameter.service.js';
 import { PresenceService } from '../../src/account/presence.service.js';
@@ -354,4 +355,21 @@ test('a ban after GetPermanentSession stored the session leaves no chat account'
   passwords.length = 0;
   assert.equal((await post('/User/GetPermanentSession', headers)).status, 401);
   assert.deepEqual(passwords, []);
+});
+
+test('a ban during CreatePersona leaves no chat account', async (t) => {
+  await setParameter('STARTING_CASH_AMOUNT', '1000');
+  await setParameter('STARTING_LEVEL_NUMBER', '1');
+  const { email, userId, headers } = await account();
+  const drivers = server.app.get(DriverPersonaService);
+  const createThInformation = drivers.createThInformation.bind(drivers);
+  t.mock.method(drivers, 'createThInformation', async (...args: Parameters<typeof createThInformation>) => {
+    await ban(email);
+    return createThInformation(...args);
+  });
+  passwords.length = 0;
+  const answer = await post(`/DriverPersona/CreatePersona?name=C${userId}A&iconIndex=0`, headers);
+  assert.equal(answer.status, 401, answer.body);
+  assert.deepEqual(passwords, []);
+  assert.equal(await server.db.personas.countDocuments({ userId }), 0);
 });
