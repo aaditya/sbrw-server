@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -5,6 +6,7 @@ import { join } from 'node:path';
 import type { Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import mongoose from 'mongoose';
+import { TokenSessionService } from '../../src/account/token-session.service.js';
 import { createApp } from '../../src/bootstrap.js';
 import type { Clock } from '../../src/common/clock.js';
 import { AppConfig, loadConfig } from '../../src/config/config.js';
@@ -21,6 +23,8 @@ export interface TestApp {
     path: string,
     options?: { headers?: Record<string, string>; body?: string; form?: Record<string, string> },
   ): Promise<{ status: number; body: string; headers: Headers }>;
+  /** A user row and a session, made directly. */
+  signUp(email?: string): Promise<{ userId: number; headers: { userId: string; securityToken: string } }>;
   /** Stops the server and drops the database. */
   close(): Promise<void>;
 }
@@ -36,9 +40,10 @@ export async function startTestApp(
   const app = await createApp(config, options);
   await app.listen(0);
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/Engine.svc`;
+  const db = app.get(Db);
   return {
     app,
-    db: app.get(Db),
+    db,
     url,
     request: async (method, path, { headers, body, form } = {}) => {
       const response = await fetch(url + path, {
@@ -47,6 +52,11 @@ export async function startTestApp(
         body: form ? new URLSearchParams(form) : body,
       });
       return { status: response.status, body: await response.text(), headers: response.headers };
+    },
+    signUp: async (email = `${randomUUID()}@example.org`) => {
+      const user = await db.insert(db.users, { email, password: 'no password', created: new Date() });
+      const securityToken = await app.get(TokenSessionService).createToken(user, '127.0.0.1');
+      return { userId: user._id, headers: { userId: String(user._id), securityToken } };
     },
     close: async () => {
       await app.close();
