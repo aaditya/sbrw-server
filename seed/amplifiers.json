@@ -1,0 +1,7 @@
+[
+{"_id":4,"ampType":"CASH","cashMultiplier":2,"repMultiplier":0,"productId":"SRV-AMP-CASH"},
+{"_id":5,"ampType":"REP","cashMultiplier":0,"repMultiplier":2,"productId":"SRV-AMP-REP"},
+{"_id":6,"ampType":"INSURANCE","cashMultiplier":0,"repMultiplier":0,"productId":"SRV-AMP-INSURANCE"},
+{"_id":7,"ampType":"CASH","cashMultiplier":2,"repMultiplier":0,"productId":"SRV-AMP-CASH-3H"},
+{"_id":8,"ampType":"REP","cashMultiplier":0,"repMultiplier":2,"productId":"SRV-AMP-REP-3H"}
+]
