@@ -17,7 +17,10 @@ export const SPAWN_DELAY_MS = 200;
 export const MAX_FULL_SLOTS_PER_REPLY = 3;
 export const MISSED_ACKS_BEFORE_RESEND = 5;
 export const CLIENT_TIMEOUT_MS = 5000;
+// Proven and unproven clients are counted apart.
 export const MAX_CLIENTS = 4000;
+export const MAX_UNPROVEN_CLIENTS = 4000;
+export const REPLY_INTERVAL_MS = 50;
 export const MAX_UNPROVEN_PER_ADDRESS = 64;
 export const PROOF_ECHOES = 8;
 export const REMEMBERED_SEQUENCES = 64;
@@ -50,6 +53,7 @@ interface Client {
   readonly handshakeAt: number;
   readonly tickDifference: number;
   lastSeen: number;
+  repliedAt: number;
   sequence: number;
   channel?: NonNullable<DataPacket['channel']>;
   player?: Buffer;
@@ -144,18 +148,28 @@ function spawn(client: Client, now: number): void {
 export class FreeroamWorld {
   private readonly logger = new Logger('freeroam');
   private readonly clients = new Map<string, Client>();
+  // The keys of the clients that are not proven, oldest first.
+  private readonly unproven = new Set<string>();
   private readonly unprovenByAddress = new Map<string, number>();
   private readonly now: () => number;
   private readonly send: SendDatagram;
   private readonly sequenceGap: () => number;
   private readonly maxClients: number;
+  private readonly maxUnproven: number;
 
-  constructor(options: { now: () => number; send: SendDatagram; sequenceGap?: () => number; maxClients?: number }) {
+  constructor(options: {
+    now: () => number;
+    send: SendDatagram;
+    sequenceGap?: () => number;
+    maxClients?: number;
+    maxUnproven?: number;
+  }) {
     this.now = options.now;
     this.send = options.send;
     // Steps of 1 to 16 cannot be guessed by a sender with a forged address, and look like packet loss.
     this.sequenceGap = options.sequenceGap ?? (() => randomInt(1, 17));
     this.maxClients = options.maxClients ?? MAX_CLIENTS;
+    this.maxUnproven = options.maxUnproven ?? MAX_UNPROVEN_CLIENTS;
   }
 
   handle(data: Buffer, from: UdpAddress): void {
@@ -175,16 +189,21 @@ export class FreeroamWorld {
     const now = this.now();
     for (const [key, client] of this.clients) {
       if (now - client.lastSeen >= CLIENT_TIMEOUT_MS) {
-        this.clients.delete(key);
-        if (!client.proven) {
-          this.countUnproven(client.from, -1);
-        }
+        this.remove(key);
       }
     }
   }
 
   clientCount(): number {
     return this.clients.size;
+  }
+
+  private remove(key: string): void {
+    const client = this.clients.get(key);
+    this.clients.delete(key);
+    if (client && this.unproven.delete(key)) {
+      this.countUnproven(client.from, -1);
+    }
   }
 
   private countUnproven(from: UdpAddress, change: number): void {
@@ -199,13 +218,16 @@ export class FreeroamWorld {
   private accept(from: UdpAddress, clientTick: number, length: number): void {
     const key = addressKey(from);
     const previous = this.clients.get(key);
-    if (!previous && this.clients.size >= this.maxClients) {
-      return;
-    }
     const addsUnproven = !previous || previous.proven;
     if (addsUnproven && (this.unprovenByAddress.get(from.address) ?? 0) >= MAX_UNPROVEN_PER_ADDRESS) {
       return;
     }
+    // A flood of handshakes pushes out other unproven clients only.
+    if (!this.unproven.has(key) && this.unproven.size >= this.maxUnproven) {
+      this.remove(this.unproven.values().next().value!);
+    }
+    this.unproven.delete(key);
+    this.unproven.add(key);
     if (addsUnproven) {
       this.countUnproven(from, 1);
     }
@@ -221,6 +243,7 @@ export class FreeroamWorld {
       handshakeAt: now,
       tickDifference,
       lastSeen: now,
+      repliedAt: -Infinity,
       sequence: 0,
       carVersion: 0,
       slots: new Array<Slot | null>(MAX_SLOTS).fill(null),
@@ -243,7 +266,7 @@ export class FreeroamWorld {
     acknowledge(client, packet.echo);
     this.checkProof(client, packet.echo);
     store(client, packet);
-    if (!isComplete(client)) {
+    if (!isComplete(client) || now - client.repliedAt < REPLY_INTERVAL_MS) {
       return;
     }
     this.updateSlots(client, now);
@@ -265,8 +288,10 @@ export class FreeroamWorld {
       return;
     }
     client.echoes.add(echo);
-    if (client.echoes.size >= PROOF_ECHOES) {
+    const room = this.clients.size - this.unproven.size < this.maxClients;
+    if (client.echoes.size >= PROOF_ECHOES && room) {
       client.proven = true;
+      this.unproven.delete(addressKey(client.from));
       this.countUnproven(client.from, -1);
     }
   }
@@ -334,6 +359,7 @@ export class FreeroamWorld {
 
     const reply = Buffer.concat(parts);
     client.budget -= reply.length;
+    client.repliedAt = now;
     client.sentSequences.push(client.sequence);
     if (client.sentSequences.length > REMEMBERED_SEQUENCES) {
       client.sentSequences.shift();

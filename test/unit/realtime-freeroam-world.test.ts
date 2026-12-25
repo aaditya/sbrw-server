@@ -76,7 +76,7 @@ function slots(reply: Buffer): Slot[] {
 
 const filled = (reply: Buffer): Slot[] => slots(reply).filter((slot) => slot.kind !== 'empty');
 
-function setup(options: { gap?: number; maxClients?: number } = {}) {
+function setup(options: { gap?: number; maxClients?: number; maxUnproven?: number } = {}) {
   const clock = { now: T };
   const sent: { data: Buffer; to: UdpAddress }[] = [];
   const world = new FreeroamWorld({
@@ -84,6 +84,7 @@ function setup(options: { gap?: number; maxClients?: number } = {}) {
     send: (data, to) => sent.push({ data, to }),
     sequenceGap: () => options.gap ?? 1,
     maxClients: options.maxClients,
+    maxUnproven: options.maxUnproven,
   });
   const exchange = (data: Buffer, from: UdpAddress): Buffer | undefined => {
     const before = sent.length;
@@ -102,8 +103,10 @@ function setup(options: { gap?: number; maxClients?: number } = {}) {
     exchange(HANDSHAKE, from);
     let sequence = 0;
     for (let i = 0; i < 10; i++) {
+      clock.now += 50;
       sequence = exchange(complete(PLAYER_A, CAR_A, sequence, channel), from)!.readUInt16BE(0);
     }
+    clock.now += 50;
     return sequence;
   };
   return { clock, world, sent, exchange, join, prove };
@@ -135,7 +138,8 @@ test('the worked example, byte for byte', () => {
 
   // A new car of A is sent as a position only.
   exchange(carOnly(CAR_A), A);
-  // B needs a long packet here: its budget is down to 2 bytes.
+  // B needs a long packet here: its budget is down to 2 bytes. It gets one reply per 50 ms.
+  clock.now = T + 450;
   const moved = exchange(complete(PLAYER_B, CAR_B, 2), B)!;
   assert.equal(moved.subarray(12, 26).toString('hex'), `00${subpacket('12', CAR_A)}ff`);
 });
@@ -156,6 +160,7 @@ test('only players within 300 units are shown', () => {
   clock.now += 1000;
   assert.deepEqual(filled(exchange(carOnly(CAR_A), A)!), [{ kind: 'full', personaId: 3 }]);
   exchange(carOnly(CAR_FAR), address(3000));
+  clock.now += 50;
   assert.deepEqual(filled(exchange(carOnly(CAR_A), A)!), []);
 });
 
@@ -187,6 +192,7 @@ test('at most 3 full slots in one reply', () => {
   clock.now += 1000;
   const kinds = (reply: Buffer): string[] => filled(reply).map((slot) => slot.kind);
   assert.deepEqual(kinds(exchange(carOnly(CAR_A), A)!), ['full', 'full', 'full', 'position', 'position']);
+  clock.now += 50;
   assert.deepEqual(kinds(exchange(carOnly(CAR_A), A)!), ['same', 'same', 'same', 'full', 'full']);
 });
 
@@ -249,10 +255,13 @@ test('an unproven sender never gets more bytes than it sent', () => {
 });
 
 test('echoing 8 different sent sequences proves a client', () => {
-  const { exchange } = setup({ gap: 3 });
+  const { clock, exchange } = setup({ gap: 3 });
   let from = 0;
   // Sends one packet and returns the sequence of the reply.
-  const send = (echo: number): number => exchange(complete(PLAYER_A, CAR_A, echo), address(from))!.readUInt16BE(0);
+  const send = (echo: number): number => {
+    clock.now += 50;
+    return exchange(complete(PLAYER_A, CAR_A, echo), address(from))!.readUInt16BE(0);
+  };
   const restart = (): void => {
     from += 1;
     exchange(HANDSHAKE, address(from));
@@ -289,7 +298,7 @@ test('echoing 8 different sent sequences proves a client', () => {
   }
 });
 
-test('limits on unproven clients and on all clients', () => {
+test('one address holds at most 64 unproven clients', () => {
   const perAddress = setup();
   for (let port = 1; port <= 64; port++) {
     assert.ok(perAddress.exchange(HANDSHAKE, address(port)));
@@ -298,16 +307,52 @@ test('limits on unproven clients and on all clients', () => {
   assert.ok(perAddress.exchange(HANDSHAKE, address(64)));
   assert.ok(perAddress.exchange(HANDSHAKE, address(65, '10.0.0.2')));
 
-  const inTotal = setup({ maxClients: 2 });
-  assert.ok(inTotal.exchange(HANDSHAKE, A));
-  assert.ok(inTotal.exchange(HANDSHAKE, B));
-  assert.equal(inTotal.exchange(HANDSHAKE, address(3000)), undefined);
-  assert.equal(inTotal.world.clientCount(), 2);
+});
+
+test('a full pool of unproven clients loses its oldest, never a proven one', () => {
+  const { clock, world, exchange, prove } = setup({ maxUnproven: 2 });
+  let sequence = prove(A);
+  const stranger = (port: number): Buffer | undefined => exchange(HANDSHAKE, address(port));
+  const answers = (port: number): boolean => {
+    clock.now += 50;
+    return exchange(complete(PLAYER_B, CAR_B), address(port)) !== undefined;
+  };
+  assert.ok(stranger(3001) && stranger(3002) && stranger(3003));
+  assert.equal(world.clientCount(), 3);
+  assert.deepEqual([answers(3001), answers(3002), answers(3003)], [false, true, true]);
+  clock.now += 50;
+  sequence = exchange(carOnly(CAR_A, sequence), A)!.readUInt16BE(0);
+  assert.ok(sequence > 0);
+});
+
+test('no more clients are proven than the limit', () => {
+  const { clock, exchange, prove } = setup({ gap: 3, maxClients: 1 });
+  prove(A);
+  exchange(HANDSHAKE, B);
+  let sequence = 0;
+  for (let i = 0; i < 12; i++) {
+    clock.now += 50;
+    const next = exchange(complete(PLAYER_B, CAR_B, sequence), B)!.readUInt16BE(0);
+    assert.equal(next, sequence + 3);
+    sequence = next;
+  }
+});
+
+test('a client gets at most one reply in 50 ms', () => {
+  const { clock, exchange, prove } = setup();
+  prove(A);
+  assert.ok(exchange(carOnly(CAR_A), A));
+  clock.now += 49;
+  assert.equal(exchange(carOnly(CAR_A), A), undefined);
+  clock.now += 1;
+  assert.ok(exchange(carOnly(CAR_A), A));
+  assert.equal(exchange(carOnly(CAR_A), A), undefined);
 });
 
 test('a new handshake from the same address starts again at sequence 0', () => {
   const { exchange, prove } = setup();
   prove(A);
-  assert.equal(exchange(HANDSHAKE, A)?.toString('hex'), HANDSHAKE_REPLY);
+  // Sequence 0, type 1; the ticks that follow depend on the time.
+  assert.equal(exchange(HANDSHAKE, A)?.subarray(0, 3).toString('hex'), '000001');
   assert.equal(exchange(complete(PLAYER_A, CAR_A), A)?.readUInt16BE(0), 1);
 });

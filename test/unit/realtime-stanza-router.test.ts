@@ -22,8 +22,8 @@ const iq = (type: string, id: string | undefined, child: XmlElement | null, to?:
 const login = (fields: Record<string, string>, id = 'EA-Chat-2') =>
   iq('set', id, element('query', AUTH, {}, Object.entries(fields).map(([name, value]) => text(name, value, AUTH))));
 
-function setup() {
-  const router = new StanzaRouter('127.0.0.1', () => 0);
+function setup(clock = { now: 0 }) {
+  const router = new StanzaRouter('127.0.0.1', () => clock.now);
   router.rooms.configure(['channel.EN__1']);
   router.setAccount(100, PASSWORD);
   router.setAccount(200, PASSWORD);
@@ -256,4 +256,74 @@ test('server messages and removed accounts', () => {
   assert.equal(t.router.onlineCount(), 0);
   const again = t.connect();
   assert.match(again.give(login({ username: 'sbrw.100', digest: DIGEST, resource: 'EA-Chat' }))[0], /code="401"/);
+});
+
+test('every element of a relayed stanza is guarded, and a second body is refused', () => {
+  const t = setup();
+  const [a, b] = [t.online(100), t.online(200)];
+  t.join(a, 100);
+  t.join(b, 200);
+  a.take();
+  b.take();
+  const body = text('body', 'hi');
+  const invite = '<LobbyInvite/>';
+  const hidden = [
+    [body, body],
+    [body, element('body', 'urn:other', {}, ['there'])],
+    [body, text('subject', invite)],
+    [body, element('x', 'urn:other', {}, [element('LobbyInvite')])],
+    [body, element('x', 'urn:other', {}, [element('y', 'urn:other', {}, [invite])])],
+    [body, element('FromPersonaId', 'urn:other', {}, ['200'])],
+    [element('body', undefined, {}, ['<Lobby', element('i'), 'Invite/>'])],
+    [element('body', undefined, {}, ['<Lobby', text('i', 'Invite/>')])],
+  ];
+  for (const [index, children] of hidden.entries()) {
+    for (const to of ['sbrw.200@127.0.0.1', `channel.EN__1@${CONFERENCE}`]) {
+      const type = to.includes('@conference') ? 'groupchat' : 'chat';
+      const reply = a.give(element('message', undefined, { to, type }, children));
+      assert.match(reply[0] ?? '', /<error code="403" type="auth">/, `${index} ${to}`);
+      assert.deepEqual(b.take(), [], `${index} ${to}`);
+    }
+  }
+  const status = text('status', invite);
+  for (const to of ['sbrw.200@127.0.0.1', `channel.EN__1@${CONFERENCE}/sbrw.100`]) {
+    assert.match(a.give(element('presence', undefined, { to }, [status]))[0] ?? '', /code="403"/, to);
+    assert.deepEqual(b.take(), [], to);
+  }
+  const query = element('query', 'urn:other', {}, [invite]);
+  assert.match(a.give(iq('get', 'q', query, 'sbrw.200@127.0.0.1'))[0] ?? '', /code="403"/);
+  assert.deepEqual(b.take(), []);
+});
+
+test('a session has 20 stanzas at once, refilled at 5 a second, and is closed after 100 drops', () => {
+  const clock = { now: 0 };
+  const t = setup(clock);
+  const c = t.online(100);
+  const ping = iq('get', 'p', element('ping', 'urn:xmpp:ping'));
+  const answered = (count: number) => Array.from({ length: count }, () => c.give(ping).length)
+    .reduce((sum, replies) => sum + replies, 0);
+  assert.equal(answered(25), 20);
+  clock.now += 1000;
+  assert.equal(answered(10), 5);
+  // Never more than 20 are saved up.
+  clock.now += 60_000;
+  assert.equal(answered(30), 20);
+  // 20 stanzas have been dropped so far.
+  assert.equal(answered(79), 0);
+  assert.deepEqual(c.closed, []);
+  assert.equal(answered(1), 0);
+  assert.deepEqual(c.closed, ['policy-violation']);
+  assert.equal(t.router.onlineCount(), 0);
+});
+
+test('a body of more than 8192 characters is not relayed', () => {
+  const t = setup();
+  const [a, b] = [t.online(100), t.online(200)];
+  const say = (...children: (XmlElement | string)[]) => a.give(element('message', undefined,
+    { to: 'sbrw.200@127.0.0.1', type: 'chat' }, [element('body', undefined, {}, children)]));
+  say('a'.repeat(8192));
+  assert.equal(b.take().length, 1);
+  assert.deepEqual(say('a'.repeat(8193)), []);
+  assert.deepEqual(say('a'.repeat(8000), element('x', undefined, { a: 'a'.repeat(200) })), []);
+  assert.deepEqual(b.take(), []);
 });
