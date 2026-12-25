@@ -2,6 +2,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleInit } from '@nestjs/common';
 import { AccountHooks } from '../account/account-hooks.js';
+import { DriverPersonaService } from '../account/driver-persona.service.js';
 import { Clock } from '../common/clock.js';
 import { EngineError, EngineErrorCode } from '../common/engine-error.js';
 import { Db } from '../database/db.service.js';
@@ -18,14 +19,6 @@ import { scriptView } from './script-view.js';
 import { ScriptingService } from './scripting.service.js';
 
 const RARITY_INTERVAL_MS = 30 * 60_000;
-
-/**
- * The part of area A's DriverPersonaService this needs, by its signature in contracts-a.md, as long as that service
- * is not merged. The achievements module binds it to DriverPersonaService.
- */
-export abstract class BadgeSource {
-  abstract getBadges(personaId: number): Promise<XmlInput<'ArrayOfBadgePacket'>>;
-}
 
 type Listener = (personaId: number, message: XmlInput<'XMPP_ResponseTypeAchievementsAwarded'>) => unknown;
 
@@ -59,7 +52,7 @@ export class AchievementService implements OnModuleInit, OnApplicationBootstrap 
     private readonly clock: Clock,
     private readonly hooks: AccountHooks,
     private readonly scripting: ScriptingService,
-    private readonly badgeSource: BadgeSource,
+    private readonly drivers: DriverPersonaService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -137,7 +130,7 @@ export class AchievementService implements OnModuleInit, OnApplicationBootstrap 
       await this.db.personas.updateOne({ _id: persona._id }, { $inc: { score: delta } });
       persona.score = commit.score;
     }
-    const badges = await this.badgeSource.getBadges(persona._id);
+    const badges = await this.drivers.getBadges(persona._id);
     const message: XmlInput<'XMPP_ResponseTypeAchievementsAwarded'> = {
       AchievementsAwarded: {
         Achievements: commit.awarded,

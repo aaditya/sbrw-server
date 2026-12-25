@@ -81,6 +81,7 @@ async function driverWithWins(wins: number): Promise<Persona> {
 
 test('a sixth win completes the first rank and starts the second', async () => {
   const persona = await driverWithWins(5);
+  await server.db.insert(server.db.personaBadges, { personaId: persona._id, slot: 0, badgeDefinitionId: 1 });
   await commit(persona, 'EVENT', win());
   assert.deepEqual((await rows(persona._id)).get(1), {
     currentValue: 6,
@@ -100,11 +101,12 @@ test('a sixth win completes the first rank and starts the second', async () => {
     '<Clip>AchievementFlasherBase</Clip>',
     '<Name>name 1</Name>',
     '<Score>4</Score>',
-    '<BadgeDefinitionId>30</BadgeDefinitionId>',
     '<CurrentValue>6</CurrentValue>',
   ]) {
     assert.ok(xml.includes(part), `${part} in ${xml}`);
   }
+  const badges = sent[0]!.message.AchievementsAwarded!.Badges!;
+  assert.deepEqual(badges, [{ AchievementRankId: 1, BadgeDefinitionId: 1, IsRare: true, Rarity: 0, SlotId: 0 }]);
 });
 
 test('points for a rank are given once', async () => {

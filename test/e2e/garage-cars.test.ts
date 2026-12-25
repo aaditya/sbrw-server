@@ -4,25 +4,18 @@ import { Module } from '@nestjs/common';
 import { ParameterService } from '../../src/account/parameter.service.js';
 import type { Car } from '../../src/database/schemas/car.js';
 import { CarDamageService } from '../../src/garage/car-damage.service.js';
-import { CarSlotService, DefaultCarSource } from '../../src/garage/car-slot.service.js';
+import { CarSlotService } from '../../src/garage/car-slot.service.js';
 import { PerformanceService } from '../../src/garage/performance.service.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { insertCar, insertPersona, insertProduct } from '../support/garage-fixtures.js';
 import { startTestApp } from '../support/test-app.js';
 import type { TestApp } from '../support/test-app.js';
 
-/** The default car of each driver, as area A's PersonaService would give it. */
-const defaultCars = new Map<number, Car>();
-
 @Module({
   providers: [
     PerformanceService,
     CarDamageService,
     CarSlotService,
-    {
-      provide: DefaultCarSource,
-      useValue: { getDefaultCarEntity: async (personaId: number) => defaultCars.get(personaId) ?? null },
-    },
   ],
 })
 class TestModule {}
@@ -157,8 +150,8 @@ test('the cars of a driver, in order, with a class of 0 calculated and saved', a
   assert.equal((await stored(first)).carClassHash, 872416321);
   assert.equal(await slots.countPersonasCar(personaId), 2);
 
-  assert.deepEqual(await slots.getDefaultCar(personaId), {});
-  defaultCars.set(personaId, first);
+  const { _id: walker } = await insertPersona(server.db);
+  assert.deepEqual(await slots.getDefaultCar(walker), {});
   assert.equal((await slots.getDefaultCar(personaId)).Id, first._id);
 });
 

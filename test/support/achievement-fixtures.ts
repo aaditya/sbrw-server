@@ -1,18 +1,11 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
 import { Module } from '@nestjs/common';
-import { AchievementService, BadgeSource } from '../../src/achievements/achievement.service.js';
+import { AchievementService } from '../../src/achievements/achievement.service.js';
 import { ScriptingService } from '../../src/achievements/scripting.service.js';
 import type { Db } from '../../src/database/db.service.js';
 import type { Achievement } from '../../src/database/schemas/achievement.js';
 
-/** A driver without badges, in place of area A's DriverPersonaService. */
-@Module({
-  providers: [
-    AchievementService,
-    ScriptingService,
-    { provide: BadgeSource, useValue: { getBadges: async () => ({ BadgePacket: [{ BadgeDefinitionId: 30 }] }) } },
-  ],
-})
+@Module({ providers: [AchievementService, ScriptingService] })
 export class AchievementTestModule {}
 
 /** One achievement with its ranks as [id, threshold, points], and its badge. */
