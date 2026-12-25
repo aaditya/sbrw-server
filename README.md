@@ -49,8 +49,9 @@ Know before you open it to strangers:
 - The HTTP API is **not encrypted**, as with other servers of this game. Tell players to use a password they use
   nowhere else.
 - Failed logins are limited to 5 an hour per account, and 20 an hour per address. An address that registered the
-  account or has logged in to it has its own 5, so strangers cannot lock a player out. A password reset clears the
-  account's count. The counts are kept in memory, so a restart forgets them.
+  account, or has logged in to it since the last restart, has its own 5, so a stranger cannot lock the player out
+  there. From a new address, or after a restart from any address but the registration one, a stranger can, until the
+  hour is over or the password is reset. The counts are kept in memory, so a restart forgets them.
 - Run **one** process per database. Sessions, lobbies and chat live in memory, so a restart logs everyone out.
 
 The chat server makes its own certificate in `data/` at the first start. Delete `data/` to make a new one.
@@ -111,8 +112,9 @@ names of the Java server. After a change, call `ReloadParameters` or restart. Th
   needs 30 s. A shorter one pays nothing and is reported. To set the time of an event yourself, set `legitTime`
   (milliseconds) on its document in the `events` collection; it then holds for every result of that event, finished
   or not. `0` goes back to the computed time.
-- A pursuit or team escape pays at most `PURSUIT_MAX_REWARD_PER_MINUTE` (25000) cash, and as much rep, per minute, and
-  at most `PURSUIT_MAX_REWARD` (250000) of each. These are parameters; `0` turns one off. The lucky draw is not counted.
+- A pursuit or team escape pays at most `PURSUIT_MAX_REWARD_PER_MINUTE` (50000) cash, and as much rep, per minute, and
+  at most `PURSUIT_MAX_REWARD` (500000) of each. These are parameters; `0` turns one off. Amplifiers are inside the
+  cap. The lucky draw is not counted.
 
 **Invite only.** Add a parameter `TICKET_TOKEN` with any value. A registration then needs an invite ticket, which you
 make with `CreateTicket`.

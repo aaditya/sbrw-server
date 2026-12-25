@@ -59,6 +59,6 @@
 {"_id":"TH_DAY_CASH_MULTIPLIER","value":"1"},
 {"_id":"TH_DAY_REP_MULTIPLIER","value":"1"},
 {"_id":"TH_REP_MULTIPLIER","value":"1"},
-{"_id":"PURSUIT_MAX_REWARD_PER_MINUTE","value":"25000"},
-{"_id":"PURSUIT_MAX_REWARD","value":"250000"}
+{"_id":"PURSUIT_MAX_REWARD_PER_MINUTE","value":"50000"},
+{"_id":"PURSUIT_MAX_REWARD","value":"500000"}
 ]

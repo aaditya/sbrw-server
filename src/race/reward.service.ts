@@ -84,8 +84,8 @@ export class RewardService {
    * says. null: both parameters are 0, which turns each cap off.
    */
   pursuitRewardLimit(serverTimeMs: number): number | null {
-    const perMinute = this.parameters.getIntParam('PURSUIT_MAX_REWARD_PER_MINUTE', 25_000);
-    const atMost = this.parameters.getIntParam('PURSUIT_MAX_REWARD', 250_000);
+    const perMinute = this.parameters.getIntParam('PURSUIT_MAX_REWARD_PER_MINUTE', 50_000);
+    const atMost = this.parameters.getIntParam('PURSUIT_MAX_REWARD', 500_000);
     const limits: number[] = [];
     if (perMinute > 0) {
       limits.push(Math.floor((perMinute * Math.max(0, serverTimeMs)) / 60_000));

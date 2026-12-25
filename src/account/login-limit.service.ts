@@ -10,10 +10,6 @@ const PER_ADDRESS = 20;
 const MAX_KEYS = 100_000;
 const MAX_KNOWN_ADDRESSES = 10;
 
-interface Try {
-  readonly at: number;
-}
-
 /** A counted try: it stays counted unless it is given back. */
 export interface Attempt {
   /** The password was not checked. */
@@ -23,76 +19,63 @@ export interface Attempt {
 }
 
 /**
- * The failed tries of each key in the last hour, for at most MAX_KEYS keys. A full table drops the key with the fewest
- * tries, so a flood of new keys does not push out those that are near their limit, and a new key is never turned away.
+ * The times of the failed tries of each key in the last hour, for at most MAX_KEYS keys, ordered by their last try. A
+ * full table drops the longest untried key, and a new key is never turned away.
  */
 class Failures {
-  private readonly tries = new Map<string, Try[]>();
-  /** The keys by their number of tries, each set roughly with the longest untouched first. */
-  private readonly byCount: Set<string>[];
+  private readonly tries = new Map<string, number[]>();
 
-  constructor(private readonly limit: number) {
-    this.byCount = Array.from({ length: limit + 1 }, () => new Set<string>());
-  }
+  constructor(private readonly limit: number) {}
 
   get size(): number {
     return this.tries.size;
   }
 
   full(key: string, now: number): boolean {
-    const all = this.tries.get(key) ?? [];
-    const live = all.filter((one) => one.at > now - HOUR);
-    if (live.length < all.length) {
-      this.put(key, all.length, live);
-    }
-    return live.length >= this.limit;
+    return this.live(key, now).length >= this.limit;
   }
 
-  add(key: string, added: Try): void {
-    this.dropExpired(added.at);
-    const all = this.tries.get(key) ?? [];
-    if (all.length === 0 && this.tries.size >= MAX_KEYS) {
-      this.evict();
+  add(key: string, at: number): void {
+    this.dropExpired(at);
+    const tries = [...this.live(key, at), at];
+    // Deleted first, so that setting it puts it at the end.
+    this.tries.delete(key);
+    if (this.tries.size >= MAX_KEYS) {
+      const [oldest] = this.tries.keys();
+      this.tries.delete(oldest!);
     }
-    this.put(key, all.length, [...all, added]);
+    this.tries.set(key, tries);
   }
 
-  remove(key: string, removed: Try): void {
-    const all = this.tries.get(key);
-    if (all?.includes(removed)) {
-      this.put(key, all.length, all.filter((one) => one !== removed));
+  /** Takes out one try of this time. */
+  remove(key: string, at: number): void {
+    const tries = this.tries.get(key);
+    const index = tries?.indexOf(at) ?? -1;
+    if (index < 0) {
+      return;
+    }
+    tries!.splice(index, 1);
+    if (tries!.length === 0) {
+      this.tries.delete(key);
     }
   }
 
   clear(key: string): void {
-    this.put(key, this.tries.get(key)?.length ?? 0, []);
+    this.tries.delete(key);
   }
 
-  private put(key: string, countBefore: number, tries: Try[]): void {
-    this.byCount[countBefore]!.delete(key);
-    if (tries.length === 0) {
-      this.tries.delete(key);
-      return;
-    }
-    this.tries.set(key, tries);
-    this.byCount[tries.length]!.add(key);
+  private live(key: string, now: number): number[] {
+    return this.tries.get(key)?.filter((at) => at > now - HOUR) ?? [];
   }
 
-  /** Looks only at the oldest of each count, so the cost does not grow with the table. */
+  /** Stops at the first key that is still live, so the cost does not grow with the table. */
   private dropExpired(now: number): void {
-    for (const keys of this.byCount) {
-      for (const key of keys) {
-        if (this.tries.get(key)!.at(-1)!.at > now - HOUR) {
-          break;
-        }
-        this.clear(key);
+    for (const [key, tries] of this.tries) {
+      if (tries.at(-1)! > now - HOUR) {
+        break;
       }
+      this.tries.delete(key);
     }
-  }
-
-  private evict(): void {
-    const [oldest] = this.byCount.find((keys) => keys.size > 0)!;
-    this.clear(oldest!);
   }
 }
 
@@ -131,14 +114,13 @@ export class LoginLimitService {
     if (this.accounts.full(allowance, now) || (byAddress && this.addresses.full(address, now))) {
       return null;
     }
-    const counted: Try = { at: now };
-    this.accounts.add(allowance, counted);
+    this.accounts.add(allowance, now);
     if (byAddress) {
-      this.addresses.add(address, counted);
+      this.addresses.add(address, now);
     }
     const giveBack = (): void => {
-      this.accounts.remove(allowance, counted);
-      this.addresses.remove(address, counted);
+      this.accounts.remove(allowance, now);
+      this.addresses.remove(address, now);
     };
     return {
       giveBack,

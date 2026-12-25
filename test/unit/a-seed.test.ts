@@ -52,8 +52,8 @@ test('values arrive as the dump has them', () => {
   assert.equal(byId('levelReps', 1).expPoint, 150);
   assert.equal(byId('achievements', 1).badgeDefinitionId, 30);
   assert.equal(byId('achievements', 1).autoUpdate, true);
-  assert.equal(byId('parameters', 'PURSUIT_MAX_REWARD_PER_MINUTE').value, '25000');
-  assert.equal(byId('parameters', 'PURSUIT_MAX_REWARD').value, '250000');
+  assert.equal(byId('parameters', 'PURSUIT_MAX_REWARD_PER_MINUTE').value, '50000');
+  assert.equal(byId('parameters', 'PURSUIT_MAX_REWARD').value, '500000');
   for (const name of ['ADMIN_AUTH', 'ENABLE_REDIS', 'SERVER_ADDRESS', 'XMPP_IP', 'UDP_RACE_PORT', 'OPENFIRE_TOKEN']) {
     assert.equal(byId('parameters', name), undefined);
   }

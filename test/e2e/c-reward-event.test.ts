@@ -254,9 +254,9 @@ test('a pursuit and a team escape pay at most so much per minute of server time,
   await server.db.parameters.deleteMany({ _id: /^PURSUIT_MAX_/ });
   await server.app.get(ParameterService).loadParameters();
   for (const [service, eventId] of [[pursuit, 385], [teamEscape, 357]] as const) {
-    assert.deepEqual(await capped<any>(service, eventId, 60_000), [25_000, 25_000]);
-    assert.deepEqual(await capped<any>(service, eventId, 150_001), [62_500, 62_500]);
-    assert.deepEqual(await capped<any>(service, eventId, 3_600_000), [250_000, 250_000]);
+    assert.deepEqual(await capped<any>(service, eventId, 60_000), [50_000, 50_000]);
+    assert.deepEqual(await capped<any>(service, eventId, 150_001), [125_000, 125_000]);
+    assert.deepEqual(await capped<any>(service, eventId, 3_600_000), [500_000, 500_000]);
   }
 });
 

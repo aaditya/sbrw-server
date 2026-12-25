@@ -64,7 +64,7 @@ describe('LegitRaceService', () => {
 
   test('the computed minimum', () => {
     const minimum = (id: number, trackLength: number) => minimumRaceTimeMs(eventModeFromId(id), trackLength);
-    // Sprint, circuit, drag, team escape and pursuit: 9 s per km, at least 10 s.
+    // Sprint, circuit, drag and team escape: 9 s per km, at least 10 s.
     assert.deepEqual([9, 4, 19, 24].map((id) => minimum(id, 5)), [45_000, 45_000, 45_000, 45_000]);
     assert.deepEqual([minimum(9, 0.5), minimum(19, 0.85), minimum(9, 1.41085)], [10_000, 10_000, 12_698]);
     // Without a length.
@@ -81,6 +81,9 @@ describe('LegitRaceService', () => {
         const minimum = minimumRaceTimeMs(mode, event.trackLength);
         // The longest, Palmont World Loop of 37.2 km, is at 335 s.
         assert.ok(minimum > 0 && minimum < 336_000, `event ${event._id}: ${minimum}`);
+        if (event.rewardsTimeLimit > 0) {
+          assert.ok(minimum < event.rewardsTimeLimit, `event ${event._id}: ${minimum} of ${event.rewardsTimeLimit}`);
+        }
       }
     }
   });

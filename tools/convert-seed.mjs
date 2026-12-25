@@ -118,8 +118,8 @@ const TABLES = {
     columns: { name: '_id', value: 'value' },
     // Rows the Java server does not have.
     extra: [
-      { _id: 'PURSUIT_MAX_REWARD_PER_MINUTE', value: '25000' },
-      { _id: 'PURSUIT_MAX_REWARD', value: '250000' },
+      { _id: 'PURSUIT_MAX_REWARD_PER_MINUTE', value: '50000' },
+      { _id: 'PURSUIT_MAX_REWARD', value: '500000' },
     ],
     // These come from .env, or have no meaning without Redis and Openfire.
     skip: new Set([

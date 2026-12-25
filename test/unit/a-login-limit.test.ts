@@ -85,16 +85,19 @@ test('an address that logged in has its own allowance, and a reset clears every 
   assert.equal(fail(service, email, '192.0.2.6', '192.0.2.6'), true);
 });
 
-test('a flood of made-up emails stays bounded, keeps a counted account and locks nobody else out', () => {
+test('a flood of made-up emails stays bounded, drops the longest untried first and never refuses a newcomer', () => {
   const { service } = limits({ MAX_CONNECTIONS_PER_IP: '0' });
-  failTimes(service, 5, 'victim@x.org', '192.0.2.1');
-  failTimes(service, 2, 'attacked@x.org', '192.0.2.1');
+  failTimes(service, 5, 'quiet@x.org', '192.0.2.1');
   for (let i = 0; i < 150_000; i += 1) {
+    // Tried again before 100,000 others have come, so it is never the longest untried.
+    if (i % 60_000 === 0) {
+      fail(service, 'busy@x.org', '192.0.2.1');
+    }
     fail(service, `${i}@x.org`, '192.0.2.1');
   }
   assert.equal(service.size, 100_000);
-  assert.equal(fail(service, 'victim@x.org', '192.0.2.2'), false);
-  assert.equal(failTimes(service, 9, 'attacked@x.org', '192.0.2.2'), 3);
+  assert.equal(failTimes(service, 9, 'busy@x.org', '192.0.2.2'), 2);
+  assert.equal(failTimes(service, 9, 'quiet@x.org', '192.0.2.2'), 5);
   assert.equal(failTimes(service, 9, 'newcomer@x.org', '192.0.2.3'), 5);
 });
 
