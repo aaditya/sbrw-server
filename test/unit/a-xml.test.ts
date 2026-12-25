@@ -6,7 +6,12 @@ import { marshal, unmarshal, XmlError } from '../../src/xml/xml.js';
 test('lists are written item by item, an empty one not at all', () => {
   assert.equal(marshal('ArrayOfInt', { int: [150, 668] }), '<ArrayOfInt><int>150</int><int>668</int></ArrayOfInt>');
   assert.equal(marshal('ArrayOfString', { string: [] }), '<ArrayOfString/>');
-  assert.equal(marshal('AchievementsAwarded', { Achievements: [] }).includes('Achievements>'), false);
+});
+
+test('an empty wrapped list keeps its wrapper, a missing one is left out', () => {
+  assert.equal(marshal('BadgeBundle', { Badges: [] }), '<BadgeBundle><Badges/></BadgeBundle>');
+  assert.equal(marshal('BadgeBundle', {}), '<BadgeBundle/>');
+  assert.equal(marshal('BadgeBundle', { Badges: null as never }), '<BadgeBundle/>');
 });
 
 test('missing primitives are written as 0, missing objects are left out', () => {

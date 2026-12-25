@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import mongoose from 'mongoose';
+import { createApp } from '../../src/bootstrap.js';
+import { AppConfig, loadConfig } from '../../src/config/config.js';
 import { StartupError } from '../../src/common/startup-error.js';
 import { checkDatabase } from '../../src/database/check-database.js';
 import { isDuplicateKey } from '../../src/database/db.service.js';
 import type { Db } from '../../src/database/db.service.js';
 import { isRare } from '../../src/database/index.js';
-import { openTestDb } from '../support/test-db.js';
+import { openTestDb, testMongoUri } from '../support/test-db.js';
 
 let db: Db;
 let close: () => Promise<void>;
@@ -140,4 +143,19 @@ test('an unreachable database is one line without the password', async () => {
     return true;
   });
   assert.ok(performance.now() - started < 7000);
+});
+
+test('a database that cannot be prepared stops the start and is disconnected', async (t) => {
+  const uri = testMongoUri();
+  const connection = await mongoose.createConnection(uri).asPromise();
+  t.after(async () => {
+    await connection.dropDatabase();
+    await connection.close();
+  });
+  // Two users with one address: the unique index cannot be built.
+  await connection.collection('users').insertMany([{ email: 'a@example.org' }, { email: 'a@example.org' }]);
+  const open = (): number => mongoose.connections.filter(({ readyState }) => readyState !== 0).length;
+  const openBefore = open();
+  await assert.rejects(createApp(new AppConfig(loadConfig({ MONGO_URI: uri })), { seed: false }), /E11000/);
+  assert.equal(open(), openBefore);
 });

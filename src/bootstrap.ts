@@ -28,7 +28,13 @@ export async function createApp(
   app.useGlobalFilters(new ErrorFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
   app.use(...requestMiddleware);
-  await app.init();
+  try {
+    await app.init();
+  } catch (error) {
+    // Timers, sockets and the database connection that did open would keep the process alive.
+    await app.close();
+    throw error;
+  }
   // Nest handles unmatched paths below the prefix only; this takes the rest.
   app.use((request: Request, response: Response) => answerUnmatched(request, response));
   return app;

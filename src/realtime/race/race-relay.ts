@@ -8,6 +8,9 @@ import type { RaceSessionRegistry, RaceTicket } from './race-session-registry.js
 
 export const TALKER_TIMEOUT_MS = 60_000;
 export const MAX_FORWARDED_PER_SECOND = 60;
+// One packet in can mean one out to every racer, so the answers are limited too.
+export const MAX_HELLOS_PER_SECOND = 5;
+export const MAX_SYNC_HELLOS_PER_SECOND = 5;
 
 type SyncHello = Extract<RacePacket, { kind: 'syncHello' }>;
 type PlayerData = Extract<RacePacket, { kind: 'player' }>;
@@ -18,6 +21,7 @@ interface Talker {
   readonly personaId: number;
   readonly clientTime: number;
   readonly gridIndex: number;
+  readonly racers: number;
   lastSeen: number;
   packetCounter: number;
   syncHello: SyncHello | null;
@@ -28,8 +32,14 @@ interface Talker {
   counterRunning: boolean;
   // Player info is sent until the talker's first packet of its own has been passed on, then the car state.
   allInfo: boolean;
-  // When this entrant's packets of the last second were forwarded.
+  readonly limits: Limits;
+}
+
+// When this entrant's packets of the last second were forwarded or answered.
+interface Limits {
   readonly forwardedAt: number[];
+  readonly helloAt: number[];
+  readonly syncHelloAt: number[];
 }
 
 // One talker per entrant, keyed by persona id.
@@ -42,6 +52,8 @@ function allHaveParts(session: Session): boolean {
 export class RaceRelay {
   private readonly sessions = new Map<number, Session>();
   private readonly talkers = new Map<string, Talker>();
+  // Races whose racers have all been sent the start.
+  private readonly started = new WeakSet<Session>();
   private readonly now: () => number;
   private readonly send: SendDatagram;
   private readonly registry: RaceSessionRegistry;
@@ -105,8 +117,9 @@ export class RaceRelay {
 
   private join(ticket: RaceTicket, clientTime: number, from: UdpAddress): void {
     // A new hello replaces whoever held this address, and the persona's talker at another one. It does not
-    // renew the persona's forwarding limit.
-    const forwardedAt = this.sessions.get(ticket.sessionId)?.get(ticket.personaId)?.forwardedAt ?? [];
+    // renew the persona's limits.
+    const limits = this.sessions.get(ticket.sessionId)?.get(ticket.personaId)?.limits
+      ?? { forwardedAt: [], helloAt: [], syncHelloAt: [] };
     const atAddress = this.talkers.get(addressKey(from));
     if (atAddress) {
       this.remove(atAddress);
@@ -122,6 +135,7 @@ export class RaceRelay {
       personaId: ticket.personaId,
       clientTime,
       gridIndex: ticket.gridIndex,
+      racers: ticket.racers,
       lastSeen: this.now(),
       packetCounter: 0,
       syncHello: null,
@@ -131,15 +145,15 @@ export class RaceRelay {
       secondCounter: 0xffff,
       counterRunning: false,
       allInfo: true,
-      forwardedAt,
+      limits,
     };
     const session = this.sessions.get(ticket.sessionId) ?? new Map<number, Talker>();
     session.set(talker.personaId, talker);
     this.sessions.set(talker.sessionId, session);
     this.talkers.set(addressKey(from), talker);
 
-    if (session.size === ticket.racers) {
-      for (const each of session.values()) {
+    if (session.size === ticket.racers && this.allow(limits.helloAt, MAX_HELLOS_PER_SECOND)) {
+      for (const each of this.started.has(session) ? [talker] : session.values()) {
         this.send(helloReply(this.header(each)), each.from);
       }
     }
@@ -157,10 +171,16 @@ export class RaceRelay {
 
   private syncHello(session: Session, talker: Talker, packet: SyncHello): void {
     talker.syncHello = packet;
+    if (!this.allow(talker.limits.syncHelloAt, MAX_SYNC_HELLOS_PER_SECOND)) {
+      return;
+    }
     this.sendStart(talker);
-    if ([...session.values()].every((each) => each.syncHello)) {
+    if (!this.started.has(session) && [...session.values()].every((each) => each.syncHello)) {
       for (const each of session.values()) {
         this.sendStart(each);
+      }
+      if (session.size === talker.racers) {
+        this.started.add(session);
       }
     }
   }
@@ -170,7 +190,7 @@ export class RaceRelay {
       sender.playerInfo = packet.playerInfo ?? sender.playerInfo;
       sender.carState = packet.carState ?? sender.carState;
     }
-    if (!allHaveParts(session) || !this.mayForward(sender)) {
+    if (!allHaveParts(session) || !this.allow(sender.limits.forwardedAt, MAX_FORWARDED_PER_SECOND)) {
       return;
     }
     if (packet.before) {
@@ -187,13 +207,13 @@ export class RaceRelay {
     this.pass(session, sender, packet.forwarded);
   }
 
-  private mayForward(sender: Talker): boolean {
+  // Counts one more in the last second, unless that would pass the limit.
+  private allow(times: number[], limit: number): boolean {
     const now = this.now();
-    const times = sender.forwardedAt;
     while (times.length > 0 && now - times[0]! >= 1000) {
       times.shift();
     }
-    if (times.length >= MAX_FORWARDED_PER_SECOND) {
+    if (times.length >= limit) {
       return false;
     }
     times.push(now);

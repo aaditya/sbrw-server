@@ -18,7 +18,13 @@ export class DatabaseModule {
           useFactory: async (): Promise<Db> => {
             const connection = await mongoose.createConnection(config.mongoUri).asPromise();
             const db = new Db(connection);
-            await db.prepare(seed ? seedDatabase : undefined);
+            try {
+              await db.prepare(seed ? seedDatabase : undefined);
+            } catch (error) {
+              // No application exists yet that could close it.
+              await connection.close();
+              throw error;
+            }
             return db;
           },
         },
