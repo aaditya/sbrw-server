@@ -1,21 +1,39 @@
 import { Global, Module } from '@nestjs/common';
 import { AccountHooks } from './account-hooks.js';
+import { BanService } from './ban.service.js';
 import { DriverPersonaController } from './driver-persona.controller.js';
 import { DriverPersonaService } from './driver-persona.service.js';
+import { HardwareInfoService } from './hardware-info.service.js';
+import { LoginService } from './login.service.js';
+import { OnlineUsersService } from './online-users.service.js';
 import { ParameterService } from './parameter.service.js';
+import { PasswordService } from './password.js';
 import { PersonaService } from './persona.service.js';
 import { PresenceService } from './presence.service.js';
+import { ReportingController } from './reporting.controller.js';
 import { TokenSessionService } from './token-session.service.js';
+import { UserController } from './user.controller.js';
+import { UserService } from './user.service.js';
 
 const SERVICES = [
   AccountHooks,
+  BanService,
   DriverPersonaService,
+  HardwareInfoService,
+  LoginService,
+  OnlineUsersService,
   ParameterService,
+  PasswordService,
   PersonaService,
   PresenceService,
   TokenSessionService,
+  UserService,
 ];
 
 @Global()
-@Module({ controllers: [DriverPersonaController], providers: SERVICES, exports: SERVICES })
+@Module({
+  controllers: [DriverPersonaController, ReportingController, UserController],
+  providers: SERVICES,
+  exports: SERVICES,
+})
 export class AccountModule {}
