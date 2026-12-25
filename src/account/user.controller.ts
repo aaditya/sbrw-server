@@ -20,7 +20,9 @@ import { UserService } from './user.service.js';
 
 const MAX_HWID_LENGTH = 255;
 
-const remoteAddress = (request: Request): string => request.socket.remoteAddress ?? '';
+// A server that listens on IPv6 as well sees an IPv4 address as ::ffff:1.2.3.4.
+const remoteAddress = (request: Request): string =>
+  (request.socket.remoteAddress ?? '').replace(/^::ffff:(?=\d+\.)/, '');
 
 @Controller('User')
 export class UserController {

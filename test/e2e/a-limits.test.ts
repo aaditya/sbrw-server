@@ -40,7 +40,9 @@ async function start(t: TestContext, env: Record<string, string>) {
     socket.setEncoding('latin1').on('data', (data: string) => received.push(data)).on('error', () => {});
     await once(socket, 'connect');
     socket.write(head);
-    return { socket, answer: () => received.join(''), closed: () => once(socket, 'close') };
+    // A refused connection may end with a reset, which once() would throw.
+    const closed = () => new Promise<void>((resolve) => socket.once('close', () => resolve()));
+    return { socket, answer: () => received.join(''), closed };
   };
   return { server, dial };
 }
