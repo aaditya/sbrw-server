@@ -1,58 +1,37 @@
 {
   "name": "sbrw-server",
-  "version": "0.1.1",
-  "description": "SBRW Server (Beta)",
-  "main": "index.js",
+  "version": "2.0.0",
+  "description": "Soapbox Race World game server built with NestJS and MongoDB",
+  "license": "GPL-3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "lint": "eslint . --ext .js --fix",
-    "start": "node index.js",
-    "start-dev": "nodemon -r dotenv/config index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsc -p tsconfig.json",
+    "prestart": "npm run build",
+    "start": "node dist/main.js",
+    "start:prod": "node dist/main.js",
+    "pretest": "npm run build",
+    "test": "node --test \"dist/test/unit/*.test.js\"",
+    "pretest:e2e": "npm run build",
+    "test:e2e": "node --test --test-concurrency=1 \"dist/test/e2e/*.test.js\""
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/aaditya/sbrw-server.git"
-  },
-  "keywords": [
-    "NFSW",
-    "SBRW",
-    "Need",
-    "For",
-    "Speed",
-    "Race",
-    "World",
-    "Multiplayer"
-  ],
-  "author": "Aaditya Chakravarty",
-  "license": "GPL-3.0-or-later",
-  "bugs": {
-    "url": "https://github.com/aaditya/sbrw-server/issues"
-  },
-  "homepage": "https://github.com/aaditya/sbrw-server#readme",
   "dependencies": {
-    "bcrypt": "^5.0.0",
-    "body-parser": "^1.19.0",
-    "body-parser-xml": "^2.0.0",
-    "cors": "^2.8.5",
-    "ejs": "^3.1.5",
-    "express": "^4.17.1",
-    "jsonwebtoken": "^8.5.1",
-    "mongoose": "^5.12.10",
-    "morgan": "^1.10.0",
-    "uuid": "^8.3.0",
-    "winston": "^3.3.3"
-  },
-  "devDependencies": {
-    "chai": "^4.2.0",
-    "dotenv": "^8.2.0",
-    "eslint": "^7.8.1",
-    "eslint-config-airbnb-base": "^14.2.0",
-    "eslint-plugin-import": "^2.22.0",
-    "nodemon": "^2.0.4",
-    "pre-commit": "^1.2.2",
-    "sinon": "^9.0.3"
-  },
-  "pre-commit": [
-    "lint"
-  ]
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/mongoose": "^12.0.3",
+    "@nestjs/platform-express": "^12.7.6",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
+    "mongoose": "^9.13.6",
+    "nodemailer": "^11.2.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "saxes": "^6.0.0",
+    "selfsigned": "^5.5.0",
+    "typescript": "^7.1.2"
+  }
 }

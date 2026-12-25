@@ -62,3 +62,8 @@ typings/
 
 # Raw datasets
 raw_dataset/ 
+# Build output
+dist/
+
+# Generated at first start (chat server certificate and admin secret)
+data/
