@@ -161,6 +161,33 @@ test('a car purchase that fails after the car is made leaves no car', async (t) 
   assert.deepEqual([await wallet(persona), await carsOf(persona)], [[350_000, 0], []]);
 });
 
+test('a new car that cannot be removed again stays paid for, and the old index is written back', async (t) => {
+  const persona = await driver();
+  await insertCar(server.db, persona._id);
+  const update = server.db.personas.updateOne.bind(server.db.personas);
+  let failed = false;
+  t.mock.method(server.db.personas, 'updateOne', (...args: Parameters<typeof update>) => {
+    if (failed || !(args[1] as { $set?: object }).$set) {
+      return update(...args);
+    }
+    failed = true;
+    // Written, but the answer is lost.
+    return update(...args).then(() => {
+      throw new Error('the database is gone');
+    });
+  });
+  t.mock.method(server.db.cars, 'deleteOne', () => {
+    throw new Error('no delete');
+  });
+  const logged = t.mock.method(Logger.prototype, 'error', () => {});
+  await assert.rejects(buyCar(persona, car), /the database is gone/);
+  const cars = await carsOf(persona);
+  assert.deepEqual([await wallet(persona), cars.length], [[225_000, 0], 2]);
+  assert.deepEqual([(await reload(persona)).curCarIndex, persona.curCarIndex], [0, 0]);
+  const line = String(logged.mock.calls[0]!.arguments[0]);
+  assert.ok(line.includes(`car ${cars[1]!._id}`) && line.includes(`driver ${persona._id}`), line);
+});
+
 test('power-ups', async (t) => {
   const persona = await driver({ cash: 30_000 });
   assert.equal(await baskets.buyPowerups('SRV-POWERUP0', persona), 'Success');

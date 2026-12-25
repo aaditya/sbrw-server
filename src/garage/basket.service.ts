@@ -1,5 +1,5 @@
 // Ported from soapbox-race-core (GPL-3.0), https://github.com/SoapboxRaceWorld/soapbox-race-core
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DriverPersonaService } from '../account/driver-persona.service.js';
 import { ParameterService } from '../account/parameter.service.js';
 import { PersonaService } from '../account/persona.service.js';
@@ -27,9 +27,14 @@ import { WalletService } from './wallet.service.js';
 
 const RENTAL = 'rentalcar';
 
+/** A grant failed but what was bought could not be taken away again, so the money is not given back. */
+class DebitKept extends Error {}
+
 /** Buying from the store and selling cars. */
 @Injectable()
 export class BasketService {
+  private readonly logger = new Logger('Basket');
+
   constructor(
     private readonly db: Db,
     private readonly parameters: ParameterService,
@@ -97,17 +102,12 @@ export class BasketService {
           const previousCarIndex = persona.curCarIndex;
           try {
             const curCarIndex = (await this.carSlots.countPersonasCar(persona._id)) - 1;
+            const owned = entity2Trans(car);
             await this.db.personas.updateOne({ _id: persona._id }, { $set: { curCarIndex } });
             persona.curCarIndex = curCarIndex;
-            result.PurchasedCars = { OwnedCarTrans: [entity2Trans(car)] };
+            result.PurchasedCars = { OwnedCarTrans: [owned] };
           } catch (error) {
-            // The car goes before the money comes back.
-            await this.db.cars.deleteOne({ _id: car._id });
-            if (persona.curCarIndex !== previousCarIndex) {
-              await this.db.personas.updateOne({ _id: persona._id }, { $set: { curCarIndex: previousCarIndex } });
-              persona.curCarIndex = previousCarIndex;
-            }
-            throw error;
+            await this.takeBackCar(car, persona, previousCarIndex, error);
           }
         },
         () => this.carGrants.assertCarGrantable(product, persona._id),
@@ -119,6 +119,26 @@ export class BasketService {
       }
       throw error;
     }
+  }
+
+  /** Always throws: the error itself, or DebitKept around it if the driver still has the car. */
+  private async takeBackCar(car: Car, persona: Persona, previousCarIndex: number, error: unknown): Promise<never> {
+    let removed = true;
+    // The car goes before the money comes back.
+    try {
+      await this.db.cars.deleteOne({ _id: car._id });
+    } catch (failed) {
+      removed = false;
+      this.logger.error(`Could not remove car ${car._id} of driver ${persona._id}, so it stays paid: ${nameOf(failed)}`);
+    }
+    // Written back even if the new index seems not to have been stored: only the answer may be lost.
+    try {
+      await this.db.personas.updateOne({ _id: persona._id }, { $set: { curCarIndex: previousCarIndex } });
+      persona.curCarIndex = previousCarIndex;
+    } catch (failed) {
+      this.logger.error(`Could not put back the car index of driver ${persona._id}: ${nameOf(failed)}`);
+    }
+    throw removed ? error : new DebitKept('The car could not be removed', { cause: error });
   }
 
   /** All rewards are drawn before the debit, so that a broken one costs nothing. */
@@ -267,6 +287,9 @@ export class BasketService {
     try {
       await grant();
     } catch (error) {
+      if (error instanceof DebitKept) {
+        throw error.cause;
+      }
       await this.wallet.refund(persona._id, { [currency]: price });
       throw error;
     }
@@ -276,4 +299,8 @@ export class BasketService {
   private async isPremium(persona: Persona): Promise<boolean> {
     return (await this.db.users.findById(persona.userId).lean())?.premium ?? false;
   }
+}
+
+function nameOf(error: unknown): string {
+  return error instanceof Error ? error.name : 'unknown error';
 }
