@@ -8,11 +8,15 @@ import type { Occupant } from './muc-rooms.js';
 import { stanzaError } from './stanza-error.js';
 import type { StanzaErrorCondition } from './stanza-error.js';
 import type { ClientConnection, StanzaHandler } from './types.js';
-import { child, element, textOf } from './xml-element.js';
+import { child, element, serialize, textOf } from './xml-element.js';
 import type { XmlElement } from './xml-element.js';
 
 export const GAME_SUBJECT = '1337733113377331';
 export const MAX_FAILED_LOGINS = 5;
+export const STANZA_BURST = 20;
+export const STANZAS_PER_SECOND = 5;
+export const MAX_BODY_CHARS = 8192;
+export const MAX_DROPPED_STANZAS = 100;
 
 const AUTH_NS = 'jabber:iq:auth';
 const MUC_NS = 'http://jabber.org/protocol/muc';
@@ -23,6 +27,10 @@ const NO_PASSWORD = randomBytes(16).toString('hex');
 
 interface Session extends Occupant {
   readonly connection: ClientConnection;
+  // The stanzas it may send now, and when that was last worked out.
+  allowance: number;
+  refilledAt: number;
+  dropped: number;
 }
 
 export class StanzaRouter implements StanzaHandler {
@@ -35,7 +43,7 @@ export class StanzaRouter implements StanzaHandler {
 
   constructor(
     private readonly domain: string,
-    now: () => number,
+    private readonly now: () => number,
   ) {
     this.rooms = new MucRooms(domain, now, (personaId, build) => {
       const session = this.byPersona.get(personaId);
@@ -64,6 +72,10 @@ export class StanzaRouter implements StanzaHandler {
       return;
     }
     const session = this.byConnection.get(connection);
+    if (session && this.exceedsLimits(session, stanza)) {
+      this.countDrop(session);
+      return;
+    }
     if (session && this.refusedAsForged(session, stanza)) {
       return;
     }
@@ -107,6 +119,28 @@ export class StanzaRouter implements StanzaHandler {
     const children = [element('subject', undefined, {}, [GAME_SUBJECT]), element('body', undefined, {}, [body])];
     session.send(element('message', undefined, attrs, children));
     return true;
+  }
+
+  private exceedsLimits(session: Session, stanza: XmlElement): boolean {
+    const now = this.now();
+    const refill = ((now - session.refilledAt) / 1000) * STANZAS_PER_SECOND;
+    session.allowance = Math.min(STANZA_BURST, session.allowance + refill);
+    session.refilledAt = now;
+    if (session.allowance < 1) {
+      return true;
+    }
+    session.allowance -= 1;
+    return stanza.children.some(
+      (c) => typeof c !== 'string' && c.name === 'body' && contentLength(c) > MAX_BODY_CHARS);
+  }
+
+  // A sender that keeps flooding is closed.
+  private countDrop(session: Session): void {
+    session.dropped += 1;
+    if (session.dropped === MAX_DROPPED_STANZAS) {
+      this.logger.warn(`Closed persona ${session.personaId}: too many stanzas dropped`);
+      session.connection.close('policy-violation');
+    }
   }
 
   // Checked before anything can be relayed. A second body is refused: which one the client reads is unknown.
@@ -287,7 +321,15 @@ export class StanzaRouter implements StanzaHandler {
       previous.connection.close('conflict');
     }
     const jid = `sbrw.${personaId}@${this.domain}/${resource}`;
-    const session: Session = { connection, personaId, jid, send: (sent) => connection.send(sent) };
+    const session: Session = {
+      connection,
+      personaId,
+      jid,
+      send: (sent) => connection.send(sent),
+      allowance: STANZA_BURST,
+      refilledAt: this.now(),
+      dropped: 0,
+    };
     this.byConnection.set(connection, session);
     this.byPersona.set(personaId, session);
     connection.markAuthenticated(jid);
@@ -341,6 +383,11 @@ export class StanzaRouter implements StanzaHandler {
     const attrs = { from: session.jid, to: formatJid(target), type, id, 'xml:lang': stanza.attrs['xml:lang'] };
     return element(stanza.name, undefined, attrs, stanza.children);
   }
+}
+
+// Text as it is, markup as it would be written.
+function contentLength(node: XmlElement): number {
+  return node.children.reduce((sum, c) => sum + (typeof c === 'string' ? c.length : serialize(c).length), 0);
 }
 
 function discoInfo(category: string, type: string, name: string, features: string[]): XmlElement {
