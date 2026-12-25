@@ -32,3 +32,12 @@ S14 (D-P9): a racer's grid index comes from the ticket, never from the sync hell
 # Later rulings
 L1 (C-P12): negative counts and values that are not finite in a pursuit or team escape packet are read as 0, so no division by zero or negative factor reaches the reward. Upper bounds stay as in Java and are named for the owner.
 L2 (C-P12): the race controller clears `session.eventSessionId` after a handled result with any finish reason.
+F1: a commerce request with more than 500 entries in any of the five part lists answers `Fail_InvalidBasket`; nothing changes.
+F2: stanza limits (S6) measure the serialized length of all children, not only `body`.
+F3: `createToken` and `startSession` re-check (old token, ban) after their last await, right before storing.
+F4: `bust` answers `SecurityKickedArbitration` unless the event mode is `PURSUIT_SP`. `HacksDetected !== 0` counts as hacking.
+F5: a password reset also removes the chat account of every driver of the user.
+F6: HTTP: `maxConnections` 2,000, request timeout 30 s, at most 20 waiting requests per user (503 beyond).
+F7: every body type has the 1 MB limit on game endpoints; whitespace before the XML declaration of an XMPP stream is ignored; `PUBLIC_HOST` with `/`, `:` or whitespace is refused at start (an IPv6 address is not supported by the game).
+F8: a failed commerce gives back the money without the cash maximum (`refund`) and the inventory items already taken.
+F9: minimum race times and upper limits for pursuit figures stay as in Java until the owner decides.
